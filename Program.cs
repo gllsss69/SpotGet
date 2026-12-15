@@ -128,7 +128,9 @@ app.MapPost("/api/download", async (TrackRequest request, HttpContext context, I
     catch (Exception ex)
     {
         app.Logger.LogError(ex, "Не вдалося завантажити трек.");
-        return Results.Problem(detail: "Не вдалося завантажити трек. Спробуйте пізніше.", statusCode: StatusCodes.Status500InternalServerError);
+        // DownloadService provides safe, user-facing reasons for expected failures
+        // (for example, when YouTube blocks the server or has no matching result).
+        return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status500InternalServerError);
     }
 })
 .WithName("DownloadTrack")
