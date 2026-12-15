@@ -55,24 +55,28 @@ public class YtDlpDownloadService : IDownloadService
 
             // Try candidates in duration order. A failed video should not stop the track download.
             cancellationToken.ThrowIfCancellationRequested();
-            var candidateUrls = await FindYoutubeMatchesAsync(searchQuery, track, downloadCookiesPath, cancellationToken);
+            var candidateUrls = await FindYoutubeMatchesAsync(searchQuery, track, cancellationToken);
             if (candidateUrls.Count == 0)
                 candidateUrls.Add($"ytsearch1:{searchQuery}");
 
             async Task<(int ExitCode, string Stdout, string Stderr)> DownloadCandidateAsync(string videoUrl)
             {
-                var candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, downloadCookiesPath);
-                _logger.LogInformation("Завантажуємо YouTube-кандидат (cookies={HasCookies}): {VideoUrl}",
-                    downloadCookiesPath is not null, videoUrl);
+                var candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, cookiesPath: null);
+                _logger.LogInformation("Завантажуємо YouTube-кандидат без cookies: {VideoUrl}", videoUrl);
 
                 var result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
-                if (result.ExitCode != 0 && downloadCookiesPath is not null && IsCookieRelatedError(result.Stderr))
+                if (result.ExitCode != 0 && IsTransientNetworkError(result.Stderr))
                 {
-                    _logger.LogWarning("Cookies явно недійсні або ротовані. Повторюємо без них.");
-                    foreach (var file in Directory.GetFiles(tempDir)) File.Delete(file);
+                    _logger.LogWarning("Тимчасова помилка мережі для YouTube-кандидата. Повторюємо через 2 секунди.");
+                    await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
+                    result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
+                }
 
-                    downloadCookiesPath = null;
-                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, cookiesPath: null);
+                if (result.ExitCode != 0 && downloadCookiesPath is not null && IsYoutubeAuthenticationError(result.Stderr))
+                {
+                    _logger.LogWarning("YouTube вимагає авторизацію. Повторюємо кандидата з налаштованими cookies.");
+                    foreach (var file in Directory.GetFiles(tempDir)) File.Delete(file);
+                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, downloadCookiesPath);
                     result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
                 }
 
@@ -156,15 +160,15 @@ public class YtDlpDownloadService : IDownloadService
     /// <summary>
     /// Шукає кілька відео-кандидатів і вибирає результат із найближчою тривалістю.
     /// </summary>
-    private async Task<List<string>> FindYoutubeMatchesAsync(string searchQuery, SpotTrackDto track, string? cookiesPath, CancellationToken cancellationToken)
+    private async Task<List<string>> FindYoutubeMatchesAsync(string searchQuery, SpotTrackDto track, CancellationToken cancellationToken)
     {
-        var args = BuildYtDlpSearchArgs(searchQuery, cookiesPath);
+        var args = BuildYtDlpSearchArgs(searchQuery, cookiesPath: null);
 
         var (exitCode, stdout, stderr) = await RunProcessAsync("yt-dlp", args, timeoutSeconds: 120, cancellationToken);
-        if (exitCode != 0 && cookiesPath is not null && IsCookieRelatedError(stderr))
+        if (exitCode != 0 && IsTransientNetworkError(stderr))
         {
-            _logger.LogWarning("Не вдалося шукати з cookies; повторюємо без них. stderr: {Stderr}", stderr);
-            args = BuildYtDlpSearchArgs(searchQuery, cookiesPath: null);
+            _logger.LogWarning("Тимчасова мережева помилка під час пошуку YouTube. Повторюємо через 2 секунди.");
+            await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
             (exitCode, stdout, stderr) = await RunProcessAsync("yt-dlp", args, timeoutSeconds: 120, cancellationToken);
         }
 
@@ -308,16 +312,19 @@ public class YtDlpDownloadService : IDownloadService
         return args;
     }
 
-    /// <summary>
-    /// Перевіряє, чи помилка пов'язана з протухлими/недійсними cookies.
-    /// </summary>
-    private static bool IsCookieRelatedError(string stderr)
-    {
-        return stderr.Contains("cookies are no longer valid", StringComparison.OrdinalIgnoreCase) ||
-               stderr.Contains("cookies have been rotated", StringComparison.OrdinalIgnoreCase) ||
-               stderr.Contains("cookie has expired", StringComparison.OrdinalIgnoreCase) ||
-               stderr.Contains("cookies have expired", StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool IsYoutubeAuthenticationError(string stderr) =>
+        stderr.Contains("Sign in to confirm", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("LOGIN_REQUIRED", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("authentication required", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("confirm your age", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsTransientNetworkError(string stderr) =>
+        stderr.Contains("HTTP Error 429", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("HTTP Error 5", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("temporarily unavailable", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("connection reset", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("timed out", StringComparison.OrdinalIgnoreCase) ||
+        stderr.Contains("temporary failure", StringComparison.OrdinalIgnoreCase);
 
     private static string GetYoutubeExtractorArgs(string? cookiesPath) => cookiesPath is null
         ? "youtube:player-client=android,mweb,web_safari,web_embedded"
