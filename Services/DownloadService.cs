@@ -41,6 +41,8 @@ public class YtDlpDownloadService : IDownloadService
 
         var outputTemplate = Path.Combine(tempDir, "audio.%(ext)s");
         var expectedMp3 = Path.Combine(tempDir, "audio.mp3");
+        string? tempCookiesDir = null;
+        string? tempCookiesPath = null;
 
         try
         {
@@ -74,9 +76,30 @@ public class YtDlpDownloadService : IDownloadService
 
                 if (result.ExitCode != 0 && downloadCookiesPath is not null && IsYoutubeAuthenticationError(result.Stderr))
                 {
-                    _logger.LogWarning("YouTube вимагає авторизацію. Повторюємо кандидата з налаштованими cookies.");
+                    if (tempCookiesPath is null)
+                    {
+                        var cookiesDir = Path.Combine(Path.GetTempPath(), $"spotget_cookies_{Guid.NewGuid():N}");
+                        var cookiesCopy = Path.Combine(cookiesDir, "cookies.txt");
+                        try
+                        {
+                            Directory.CreateDirectory(cookiesDir);
+                            File.Copy(downloadCookiesPath, cookiesCopy, overwrite: true);
+                            if (!OperatingSystem.IsWindows())
+                                File.SetUnixFileMode(cookiesCopy, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                            tempCookiesDir = cookiesDir;
+                            tempCookiesPath = cookiesCopy;
+                        }
+                        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+                        {
+                            try { if (Directory.Exists(cookiesDir)) Directory.Delete(cookiesDir, true); } catch { /* ignore */ }
+                            _logger.LogWarning(ex, "Не вдалося прочитати або скопіювати cookies файл {CookiesPath}. Перевірте права доступу для UID 10001.", downloadCookiesPath);
+                            return result;
+                        }
+                    }
+
+                    _logger.LogWarning("YouTube вимагає авторизацію. Повторюємо кандидата з ізольованою копією cookies.");
                     foreach (var file in Directory.GetFiles(tempDir)) File.Delete(file);
-                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, downloadCookiesPath);
+                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, tempCookiesPath);
                     result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
                 }
 
@@ -154,6 +177,11 @@ public class YtDlpDownloadService : IDownloadService
             // При помилці очищаємо тимчасову директорію
             try { Directory.Delete(tempDir, true); } catch { /* ignore */ }
             throw;
+        }
+        finally
+        {
+            if (tempCookiesDir is not null)
+                try { Directory.Delete(tempCookiesDir, true); } catch { /* ignore */ }
         }
     }
 
