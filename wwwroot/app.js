@@ -1084,30 +1084,146 @@ function formatDuration(ms) {
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
 }
 
-// Visitor counter
+// GitHub repository stars counter
 (async () => {
     try {
-        // Отримуємо або генеруємо унікальний ID для цього браузера
-        let vid = localStorage.getItem('spotget_vid');
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(vid || '')) {
-            // Генеруємо UUID, який сервер може перевірити без зберігання довільних значень.
-            vid = window.crypto && window.crypto.randomUUID
-                ? window.crypto.randomUUID()
-                : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
-                    const random = Math.random() * 16 | 0;
-                    return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
-                });
-            localStorage.setItem('spotget_vid', vid);
-        }
+        localStorage.removeItem('spotget_vid');
+    } catch {
+        // Ignore storage restrictions
+    }
 
-        const res = await fetch(`/api/visitors?vid=${encodeURIComponent(vid)}`, { method: 'POST' });
+    try {
+        const res = await fetch('/api/github-stars');
+        if (!res.ok) return;
         const data = await res.json();
-        const el = document.getElementById('visitorCount');
-        if (el && data.count !== undefined) {
-            el.textContent = data.count.toLocaleString();
+        const el = document.getElementById('githubStarsCount');
+        if (el && typeof data.stars === 'number') {
+            el.textContent = data.stars.toLocaleString();
             el.classList.add('animate');
         }
     } catch {
         // Silently ignore — badge will stay with "—"
     }
+})();
+
+// Crypto donate modal
+(() => {
+    const donateBtn = document.getElementById('donateBtn');
+    const donateModal = document.getElementById('donateModal');
+    const donateCloseBtn = document.getElementById('donateCloseBtn');
+    if (!donateBtn || !donateModal) return;
+
+    let closeTimer = null;
+    let openFrame = null;
+    const copyTimers = new WeakMap();
+
+    function openDonateModal() {
+        closeAllFormatMenus();
+        if (closeTimer) {
+            window.clearTimeout(closeTimer);
+            closeTimer = null;
+        }
+        if (openFrame) {
+            cancelAnimationFrame(openFrame);
+            openFrame = null;
+        }
+
+        const wasHidden = donateModal.hidden;
+        donateModal.hidden = false;
+        donateBtn.setAttribute('aria-expanded', 'true');
+
+        if (wasHidden && !prefersReducedMotion) {
+            void donateModal.offsetWidth;
+        }
+
+        const activate = () => {
+            openFrame = null;
+            if (donateBtn.getAttribute('aria-expanded') !== 'true') return;
+            donateModal.classList.add('is-open');
+            if (donateCloseBtn) donateCloseBtn.focus();
+        };
+
+        if (!wasHidden || prefersReducedMotion) activate();
+        else openFrame = requestAnimationFrame(activate);
+    }
+
+    function closeDonateModal(restoreFocus = true) {
+        if (openFrame) {
+            cancelAnimationFrame(openFrame);
+            openFrame = null;
+        }
+        if (donateBtn.getAttribute('aria-expanded') !== 'true' && donateModal.hidden) return;
+
+        donateBtn.setAttribute('aria-expanded', 'false');
+        donateModal.classList.remove('is-open');
+        if (closeTimer) window.clearTimeout(closeTimer);
+
+        const finishClose = () => {
+            closeTimer = null;
+            if (!donateModal.classList.contains('is-open')) donateModal.hidden = true;
+        };
+
+        if (prefersReducedMotion) finishClose();
+        else closeTimer = window.setTimeout(finishClose, 190);
+
+        if (restoreFocus) donateBtn.focus();
+    }
+
+    async function copyToClipboard(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(text);
+            return;
+        }
+
+        const textarea = document.createElement('textarea');
+        textarea.value = text;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        const copied = document.execCommand('copy');
+        textarea.remove();
+        if (!copied) throw new Error('Copy failed');
+    }
+
+    donateBtn.addEventListener('click', () => {
+        if (donateBtn.getAttribute('aria-expanded') === 'true') closeDonateModal(false);
+        else openDonateModal();
+    });
+
+    donateModal.querySelectorAll('[data-donate-close]').forEach(el => {
+        el.addEventListener('click', () => closeDonateModal(true));
+    });
+
+    donateModal.querySelectorAll('.wallet-copy-btn').forEach(button => {
+        button.addEventListener('click', async () => {
+            const address = button.dataset.copyAddress;
+            const label = button.querySelector('.wallet-copy-label');
+            if (!address) return;
+
+            try {
+                await copyToClipboard(address);
+            } catch {
+                return;
+            }
+
+            const prevTimer = copyTimers.get(button);
+            if (prevTimer) window.clearTimeout(prevTimer);
+
+            button.classList.add('is-copied');
+            if (label) label.textContent = translations[currentLang].copied || 'Copied';
+
+            copyTimers.set(button, window.setTimeout(() => {
+                button.classList.remove('is-copied');
+                if (label) label.textContent = translations[currentLang].copy || 'Copy';
+            }, 1800));
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !donateModal.hidden) {
+            closeDonateModal(true);
+        }
+    });
 })();

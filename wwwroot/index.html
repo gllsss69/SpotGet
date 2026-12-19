@@ -10,7 +10,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=28" />
+    <link rel="stylesheet" href="style.css?v=30" />
     <style>
         .top-right-actions {
             position: fixed;
@@ -122,11 +122,11 @@
             box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
         }
 
-        .visitor-badge {
-            display: flex;
+        .stars-badge {
+            display: inline-flex;
             align-items: center;
             gap: 6px;
-            color: rgba(255, 255, 255, 0.5);
+            color: rgba(255, 255, 255, 0.65);
             font-size: 13px;
             font-weight: 500;
             font-family: var(--font-family);
@@ -134,24 +134,44 @@
             border-radius: 16px;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
-            cursor: default;
+            text-decoration: none;
+            transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 140ms var(--ease-out);
+        }
+
+        .stars-badge svg {
+            color: rgba(250, 204, 21, 0.78);
+            transition: color 180ms ease, transform 160ms var(--ease-out);
         }
 
         @media (hover: hover) and (pointer: fine) {
-            .visitor-badge:hover {
-                background: rgba(255, 255, 255, 0.1);
-                color: rgba(255, 255, 255, 0.8);
+            .stars-badge:hover {
+                background: rgba(255, 255, 255, 0.11);
+                border-color: rgba(250, 204, 21, 0.35);
+                color: rgba(255, 255, 255, 0.92);
+            }
+
+            .stars-badge:hover svg {
+                color: #facc15;
+                transform: scale(1.08);
             }
         }
 
-        .visitor-count {
+        .stars-badge:active {
+            transform: scale(0.95);
+        }
+
+        .stars-badge:focus-visible {
+            outline: 2px solid var(--spotify-green-light);
+            outline-offset: 2px;
+        }
+
+        .stars-count {
             font-variant-numeric: tabular-nums;
             min-width: 12px;
             text-align: center;
         }
 
-        .visitor-count.animate {
+        .stars-count.animate {
             animation: countPop 260ms var(--ease-out) backwards;
         }
 
@@ -177,7 +197,7 @@
                 transition: opacity 180ms ease;
             }
 
-            .visitor-count.animate {
+            .stars-count.animate {
                 animation: none;
             }
         }
@@ -190,14 +210,22 @@
 
     <div class="top-right-actions">
         <a class="topbar-brand" href="#top" aria-label="SpotGet — back to top">SpotGet</a>
-        <div class="visitor-badge" title="Unique visitors">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
-                stroke-linecap="round" stroke-linejoin="round">
-                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                <circle cx="12" cy="12" r="3" />
+        <button type="button" id="donateBtn" class="donate-btn" aria-haspopup="dialog" aria-expanded="false"
+            aria-controls="donateModal" data-i18n-title="donateTitle" title="Support SpotGet">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                    d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
             </svg>
-            <span class="visitor-count" id="visitorCount">—</span>
-        </div>
+            <span class="donate-btn-label" data-i18n="donateBtn">Support</span>
+        </button>
+        <a href="https://github.com/gllsss69/SpotGet" target="_blank" rel="noopener" class="stars-badge"
+            data-i18n-title="githubStars" title="GitHub stars">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                    d="M12 2.25l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.15l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.25z" />
+            </svg>
+            <span class="stars-count" id="githubStarsCount">—</span>
+        </a>
         <a href="https://github.com/gllsss69/SpotGet" target="_blank" rel="noopener" class="github-link"
             title="View on GitHub">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
@@ -526,12 +554,146 @@
         </section>
     </main>
 
+    <div id="donateModal" class="donate-modal" role="dialog" aria-modal="true" aria-labelledby="donateModalTitle"
+        aria-describedby="donateModalSubtitle" hidden>
+        <div class="donate-modal-backdrop" data-donate-close></div>
+        <div class="donate-modal-panel" role="document">
+            <div class="donate-modal-header">
+                <div class="donate-modal-heading">
+                    <h2 id="donateModalTitle" data-i18n="donateModalTitle">Support SpotGet</h2>
+                    <p id="donateModalSubtitle" data-i18n="donateModalSubtitle">Help cover hosting &amp; development</p>
+                </div>
+                <button type="button" id="donateCloseBtn" class="donate-close-btn" data-donate-close
+                    data-i18n-title="close" title="Close" aria-label="Close">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25"
+                        stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="18" y1="6" x2="6" y2="18" />
+                        <line x1="6" y1="6" x2="18" y2="18" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="donate-wallets">
+                <div class="wallet-row">
+                    <div class="wallet-meta">
+                        <span class="wallet-icon wallet-icon--tron" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linejoin="round">
+                                <polygon points="3 4 21 8.5 11.5 21 3 4" />
+                                <line x1="3" y1="4" x2="14.2" y2="11.6" />
+                                <line x1="21" y1="8.5" x2="14.2" y2="11.6" />
+                                <line x1="11.5" y1="21" x2="14.2" y2="11.6" />
+                            </svg>
+                        </span>
+                        <div class="wallet-titles">
+                            <span class="wallet-name">Tron</span>
+                            <span class="wallet-network">TRC20 · TRX / USDT</span>
+                        </div>
+                    </div>
+                    <div class="wallet-address-wrap">
+                        <code class="wallet-address">TCFwjwzXZfcdj5hhLEdNBSXcdWXxzBrvPR</code>
+                        <button type="button" class="wallet-copy-btn"
+                            data-copy-address="TCFwjwzXZfcdj5hhLEdNBSXcdWXxzBrvPR"
+                            aria-label="Copy Tron address">
+                            <svg class="wallet-copy-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" />
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                            <svg class="wallet-check-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span class="wallet-copy-label" data-i18n="copy">Copy</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="wallet-row">
+                    <div class="wallet-meta">
+                        <span class="wallet-icon wallet-icon--ton" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2" stroke-linejoin="round">
+                                <polygon points="12 21 3.5 6.5 20.5 6.5 12 21" />
+                                <line x1="12" y1="6.5" x2="12" y2="21" />
+                            </svg>
+                        </span>
+                        <div class="wallet-titles">
+                            <span class="wallet-name">TON</span>
+                            <span class="wallet-network">TON · USDT (TON)</span>
+                        </div>
+                    </div>
+                    <div class="wallet-address-wrap">
+                        <code class="wallet-address">UQAsLo6RyLVW2ETVgvS5GKD4kXF0FOUPnhAokODA5gOy2cOa</code>
+                        <button type="button" class="wallet-copy-btn"
+                            data-copy-address="UQAsLo6RyLVW2ETVgvS5GKD4kXF0FOUPnhAokODA5gOy2cOa"
+                            aria-label="Copy TON address">
+                            <svg class="wallet-copy-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" />
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                            <svg class="wallet-check-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span class="wallet-copy-label" data-i18n="copy">Copy</span>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="wallet-row">
+                    <div class="wallet-meta">
+                        <span class="wallet-icon wallet-icon--btc" aria-hidden="true">
+                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M9 6h5a3 3 0 0 1 0 6H9V6z" />
+                                <path d="M9 12h5.5a3 3 0 0 1 0 6H9v-6z" />
+                                <line x1="10.5" y1="3.5" x2="10.5" y2="6" />
+                                <line x1="13.5" y1="3.5" x2="13.5" y2="6" />
+                                <line x1="10.5" y1="18" x2="10.5" y2="20.5" />
+                                <line x1="13.5" y1="18" x2="13.5" y2="20.5" />
+                            </svg>
+                        </span>
+                        <div class="wallet-titles">
+                            <span class="wallet-name">Bitcoin</span>
+                            <span class="wallet-network">BTC · Native SegWit</span>
+                        </div>
+                    </div>
+                    <div class="wallet-address-wrap">
+                        <code class="wallet-address">bc1q949qs0y275shwqq2tp6yu3nvtwa0gm9h8h9ej0</code>
+                        <button type="button" class="wallet-copy-btn"
+                            data-copy-address="bc1q949qs0y275shwqq2tp6yu3nvtwa0gm9h8h9ej0"
+                            aria-label="Copy Bitcoin address">
+                            <svg class="wallet-copy-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" />
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                            <svg class="wallet-check-icon" width="15" height="15" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span class="wallet-copy-label" data-i18n="copy">Copy</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <footer class="footer">
         <p><span data-i18n="footer">SpotGet &copy; 2026 &mdash; made with ❤️</span></p>
     </footer>
 
-    <script src="i18n.js?v=16"></script>
-    <script src="app.js?v=31"></script>
+    <script src="i18n.js?v=19"></script>
+    <script src="app.js?v=33"></script>
 </body>
 
 </html>

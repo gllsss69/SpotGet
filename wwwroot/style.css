@@ -1414,6 +1414,318 @@ body::after {
     font-size: 0.77rem;
 }
 
+/* Topbar donate button & crypto modal */
+.donate-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.65);
+    font-family: var(--font-family);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: normal;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease, transform 140ms var(--ease-out);
+}
+
+.donate-btn svg {
+    flex: 0 0 auto;
+    color: rgba(30, 215, 96, 0.78);
+    transition: color 180ms ease, transform 160ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .donate-btn:hover {
+        background: rgba(255, 255, 255, 0.11);
+        border-color: rgba(30, 215, 96, 0.35);
+        color: rgba(255, 255, 255, 0.92);
+    }
+
+    .donate-btn:hover svg {
+        color: #1ed760;
+        transform: scale(1.08);
+    }
+}
+
+.donate-btn:active {
+    transform: scale(0.95);
+}
+
+.donate-btn:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: 2px;
+}
+
+.donate-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 180ms var(--ease-out);
+}
+
+.donate-modal.is-open {
+    opacity: 1;
+    pointer-events: auto;
+    transition: opacity 220ms var(--ease-out-soft);
+}
+
+.donate-modal[hidden] {
+    display: none;
+}
+
+.donate-modal-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 6, 10, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.donate-modal-panel {
+    position: relative;
+    z-index: 1;
+    width: min(26rem, 100%);
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
+    padding: 1.25rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-lg);
+    background: rgba(16, 17, 23, 0.96);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    transform-origin: center;
+    transform: translateY(10px) scale(0.965);
+    transition: transform 180ms var(--ease-out);
+}
+
+.donate-modal.is-open .donate-modal-panel {
+    transform: translateY(0) scale(1);
+    transition: transform 240ms var(--ease-out-soft);
+}
+
+.donate-modal-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+}
+
+.donate-modal-heading h2 {
+    margin: 0;
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--text-primary);
+}
+
+.donate-modal-heading p {
+    margin: 0.2rem 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+}
+
+.donate-close-btn {
+    flex: 0 0 auto;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease, transform 140ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .donate-close-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--text-primary);
+    }
+}
+
+.donate-close-btn:active {
+    transform: scale(0.92);
+}
+
+.donate-close-btn:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: 2px;
+}
+
+.donate-wallets {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+}
+
+.wallet-row {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.wallet-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.wallet-icon {
+    flex: 0 0 28px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+}
+
+.wallet-icon--tron {
+    background: rgba(239, 68, 68, 0.14);
+    color: #f87171;
+}
+
+.wallet-icon--ton {
+    background: rgba(56, 189, 248, 0.14);
+    color: #38bdf8;
+}
+
+.wallet-icon--btc {
+    background: rgba(245, 158, 11, 0.15);
+    color: #fbbf24;
+}
+
+.wallet-titles {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.wallet-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.wallet-network {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+}
+
+.wallet-address-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.45rem 0.45rem 0.65rem;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.28);
+}
+
+.wallet-address {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.75rem;
+    color: var(--text-primary);
+    opacity: 0.9;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.wallet-copy-btn {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    height: 30px;
+    padding: 0 0.65rem;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    font-size: 0.74rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 130ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .wallet-copy-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+    }
+}
+
+.wallet-copy-btn:active {
+    transform: scale(0.95);
+}
+
+.wallet-copy-btn:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: 2px;
+}
+
+.wallet-copy-btn .wallet-check-icon {
+    display: none;
+}
+
+.wallet-copy-btn.is-copied {
+    border-color: rgba(30, 215, 96, 0.45);
+    background: rgba(29, 185, 84, 0.16);
+    color: var(--spotify-green-light);
+}
+
+.wallet-copy-btn.is-copied .wallet-copy-icon {
+    display: none;
+}
+
+.wallet-copy-btn.is-copied .wallet-check-icon {
+    display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .donate-btn,
+    .donate-btn svg,
+    .donate-close-btn,
+    .wallet-copy-btn,
+    .donate-modal {
+        transition: opacity 160ms ease, background-color 160ms ease, color 160ms ease;
+    }
+
+    .donate-modal-panel {
+        transform: none;
+        transition: none;
+    }
+
+    .donate-modal.is-open .donate-modal-panel {
+        transform: none;
+    }
+}
+
 /* Footer */
 .footer {
     text-align: center;
@@ -1426,6 +1738,56 @@ body::after {
 
 /* Responsive */
 @media (max-width: 560px) {
+    .top-right-actions {
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    .topbar-brand {
+        padding: 4px;
+        font-size: 1.12rem;
+    }
+
+    .donate-btn {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+    }
+
+    .donate-btn-label {
+        display: none;
+    }
+
+    .stars-badge {
+        padding: 4px 8px;
+        font-size: 12px;
+        gap: 4px;
+    }
+
+    .github-link svg {
+        width: 21px;
+        height: 21px;
+    }
+
+    .lang-pill {
+        padding: 5px 10px;
+        font-size: 12px;
+    }
+
+    .donate-modal-panel {
+        padding: 1.05rem;
+    }
+
+    .wallet-copy-label {
+        display: none;
+    }
+
+    .wallet-copy-btn {
+        width: 32px;
+        padding: 0;
+        justify-content: center;
+    }
+
     .info-card {
         padding: 1.15rem 1rem;
     }

@@ -34,14 +34,17 @@ builder.Services.AddHttpClient<IDownloadService, YtDlpDownloadService>()
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("SpotifyImages")
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient("GitHubApi", client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(5);
+    })
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<GitHubStarsService>();
 
 // Черга завантажень (макс. 3 одночасних завантаження з YouTube)
 builder.Services.AddSingleton(new DownloadQueue(maxConcurrent: 3));
 builder.Services.AddSingleton<CollectionDownloadJobService>();
 builder.Services.AddHostedService(provider => provider.GetRequiredService<CollectionDownloadJobService>());
-
-// Лічильник унікальних відвідувачів
-builder.Services.AddSingleton<VisitorService>();
 
 // Фоновий сервіс для очищення тимчасових файлів spotget_*
 builder.Services.AddHostedService<TempFileCleanupService>();
@@ -98,12 +101,12 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    options.AddPolicy("visitors", context =>
+    options.AddPolicy("github", context =>
     {
         var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        return RateLimitPartition.GetFixedWindowLimiter($"visitors:{ip}", _ => new FixedWindowRateLimiterOptions
+        return RateLimitPartition.GetFixedWindowLimiter($"github:{ip}", _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 10,
+            PermitLimit = 30,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -405,22 +408,18 @@ static string SafeDownloadFilePart(string value)
     return string.IsNullOrWhiteSpace(safe) ? "Spotify cover" : safe[..Math.Min(safe.Length, 120)];
 }
 
-app.MapPost("/api/visitors", (HttpContext context, string? vid, VisitorService visitors) =>
+app.MapGet("/api/github-stars", async (HttpContext context, GitHubStarsService githubStars, CancellationToken cancellationToken) =>
 {
-    if (string.IsNullOrWhiteSpace(vid) || vid.Length > 64 || !Guid.TryParse(vid, out _))
-        return Results.BadRequest(new { error = "Некоректний ідентифікатор відвідувача." });
+    var stars = await githubStars.GetStarCountAsync(cancellationToken);
+    if (stars is null)
+        return Results.Problem(detail: "GitHub API тимчасово недоступний.", statusCode: StatusCodes.Status503ServiceUnavailable);
 
-    var count = visitors.TrackVisitor(vid);
-
-    // Забороняємо Cloudflare та браузеру кешувати цю відповідь
-    context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-    context.Response.Headers.Pragma = "no-cache";
-
-    return Results.Ok(new { count });
+    context.Response.Headers.CacheControl = "public, max-age=300";
+    return Results.Ok(new { stars });
 })
-.WithName("GetVisitorCount")
-.WithDescription("Повертає кількість унікальних відвідувачів сайту.")
-.RequireRateLimiting("visitors");
+.WithName("GetGitHubStars")
+.WithDescription("Повертає кешовану кількість зірок GitHub-репозиторію SpotGet.")
+.RequireRateLimiting("github");
 
 // Обмежуємо /health лише локальними запитами (Docker Healthcheck)
 app.UseWhen(

@@ -29,5 +29,5 @@ Only download and use content you have the rights to access. You are responsible
 
 ## Privacy note
 
-SpotGet stores a browser-generated UUID to count unique visitors. It does not persist visitor IP addresses. Submitted Spotify links are processed by SpotGet to retrieve metadata and locate audio matches.
+SpotGet does not store visitor IDs or IP addresses. Submitted Spotify links are processed by SpotGet to retrieve metadata and locate audio matches. The top bar displays the cached GitHub repository star count fetched by the server.
 
