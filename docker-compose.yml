@@ -5,7 +5,7 @@ services:
     environment:
       TrustedProxies: ${SPOTGET_TRUSTED_PROXIES:-}
     ports:
-      - "127.0.0.1:8080:8080"
+      - "80:8080"
     volumes:
       - visitor-data:/app/data
       - ./cookies.txt:/app/data/cookies.txt:ro
