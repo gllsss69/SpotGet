@@ -74,8 +74,8 @@ RUN set -eux; \
 COPY --from=build --chown=root:10001 /app/publish .
 
 # Створюємо системного користувача та каталоги з правами запису лише там, де потрібно
-RUN groupadd --system --gid 10001 app && \
-    useradd --system --uid 10001 --gid app --home-dir /tmp --no-create-home --shell /usr/sbin/nologin app && \
+RUN groupadd --system --gid 10001 spotget && \
+    useradd --system --uid 10001 --gid spotget --home-dir /tmp --no-create-home --shell /usr/sbin/nologin spotget && \
     mkdir -p /app/data /tmp/deno-cache /tmp/cache && \
     chmod -R a-w,a+rX /app && \
     chown -R 10001:10001 /app/data /tmp/deno-cache /tmp/cache && \
