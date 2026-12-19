@@ -265,7 +265,6 @@ public class YtDlpDownloadService : IDownloadService
             "--dump-single-json",
             "--skip-download",
             "--playlist-end", "5",
-            "--no-check-certificates",
             "--js-runtimes", "deno",
             "--extractor-args", GetYoutubeExtractorArgs(cookiesPath),
             "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -297,7 +296,6 @@ public class YtDlpDownloadService : IDownloadService
             "--audio-format", "mp3",       // Конвертувати в MP3
             "--audio-quality", "0",        // Найкраща якість
             "--no-playlist",               // Без плейлистів
-            "--no-check-certificates",     // Не перевіряти SSL
             "--js-runtimes", "deno",       // Використовувати Deno для розв'язання EJS/n-sig челенджів
             "--extractor-args", GetYoutubeExtractorArgs(cookiesPath),
             "--user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
@@ -348,9 +346,25 @@ public class YtDlpDownloadService : IDownloadService
         {
             try
             {
-                using var coverResponse = await _httpClient.GetAsync(track.CoverUrl, cancellationToken);
+                if (!Uri.TryCreate(track.CoverUrl, UriKind.Absolute, out var coverUri) || !IsSpotifyImageUri(coverUri))
+                    throw new InvalidOperationException("URL обкладинки не належить CDN Spotify.");
+
+                using var coverResponse = await _httpClient.GetAsync(coverUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
                 coverResponse.EnsureSuccessStatusCode();
-                var coverBytes = await coverResponse.Content.ReadAsByteArrayAsync(cancellationToken);
+                const int maxCoverBytes = 15 * 1024 * 1024;
+                if (coverResponse.Content.Headers.ContentLength > maxCoverBytes)
+                    throw new InvalidOperationException("Завелика обкладинка.");
+                await using var coverStream = await coverResponse.Content.ReadAsStreamAsync(cancellationToken);
+                using var coverBuffer = new MemoryStream();
+                var chunk = new byte[81920];
+                int read;
+                while ((read = await coverStream.ReadAsync(chunk, cancellationToken)) > 0)
+                {
+                    if (coverBuffer.Length + read > maxCoverBytes)
+                        throw new InvalidOperationException("Завелика обкладинка.");
+                    await coverBuffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+                }
+                var coverBytes = coverBuffer.ToArray();
                 var mimeType = GetImageMimeType(coverResponse.Content.Headers.ContentType?.MediaType, coverBytes);
                 if (mimeType is null)
                 {
@@ -380,6 +394,17 @@ public class YtDlpDownloadService : IDownloadService
         }
 
         file.Save();
+    }
+
+    private static bool IsSpotifyImageUri(Uri uri)
+    {
+        var host = uri.Host;
+        var isSpotifyCdn = host.Equals("i.scdn.co", StringComparison.OrdinalIgnoreCase) ||
+                           host.EndsWith(".scdn.co", StringComparison.OrdinalIgnoreCase) ||
+                           host.Equals("spotifycdn.com", StringComparison.OrdinalIgnoreCase) ||
+                           host.EndsWith(".spotifycdn.com", StringComparison.OrdinalIgnoreCase);
+        return uri.Scheme == Uri.UriSchemeHttps && uri.IsDefaultPort &&
+               string.IsNullOrEmpty(uri.UserInfo) && isSpotifyCdn;
     }
 
     private static string? GetImageMimeType(string? contentType, byte[] bytes)

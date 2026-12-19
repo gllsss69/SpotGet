@@ -1,16 +1,37 @@
 using System.Threading.RateLimiting;
 using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
 using SpotGet.Models;
 using SpotGet.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
+
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.ForwardLimit = 1;
+    var trustedProxies = builder.Configuration["TrustedProxies"];
+    if (!string.IsNullOrWhiteSpace(trustedProxies))
+    {
+        foreach (var value in trustedProxies.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (IPAddress.TryParse(value, out var proxy))
+                options.KnownProxies.Add(proxy);
+            else if (System.Net.IPNetwork.TryParse(value, out var network))
+                options.KnownIPNetworks.Add(network);
+        }
+    }
+});
 
 // Кешування метаданих Spotify в пам'яті
 builder.Services.AddMemoryCache();
 
 // HTTP-клієнти для SpotifyService та DownloadService
 builder.Services.AddHttpClient<ISpotifyService, SpotifyService>();
-builder.Services.AddHttpClient<IDownloadService, YtDlpDownloadService>();
+builder.Services.AddHttpClient<IDownloadService, YtDlpDownloadService>()
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddHttpClient("SpotifyImages")
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 
@@ -29,7 +50,7 @@ builder.Services.AddHostedService<TempFileCleanupService>();
 builder.Services.AddHealthChecks()
     .AddCheck<SystemHealthCheck>("system_health");
 
-// Rate Limiter (обмеження запитів за IP)
+// Rate Limiter (обмеження запитів за IP: глобальний + окремі політики для endpoint-ів)
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -38,7 +59,51 @@ builder.Services.AddRateLimiter(options =>
         var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(ip, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 20,
+            PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("download", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter($"download:{ip}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("info", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter($"info:{ip}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("polling", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter($"polling:{ip}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("visitors", context =>
+    {
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter($"visitors:{ip}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         });
@@ -56,6 +121,9 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment())
+    app.UseHsts();
 app.UseHttpsRedirection();
 app.UseRateLimiter();
 
@@ -64,8 +132,9 @@ app.Use(async (context, next) =>
 {
     context.Response.Headers.Append("X-Content-Type-Options", "nosniff");
     context.Response.Headers.Append("X-Frame-Options", "DENY");
-    context.Response.Headers.Append("X-XSS-Protection", "1; mode=block");
-    context.Response.Headers.Append("Content-Security-Policy", "default-src 'self'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'");
+    context.Response.Headers.Append("Referrer-Policy", "strict-origin-when-cross-origin");
+    context.Response.Headers.Append("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    context.Response.Headers.Append("Content-Security-Policy", "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; img-src 'self' data: https:; media-src 'self' https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src 'self'");
     await next();
 });
 
@@ -106,7 +175,8 @@ app.MapPost("/api/track-info", async (TrackRequest request, ISpotifyService spot
     }
 })
 .WithName("GetTrackInfo")
-.WithDescription("Повертає метадані Spotify-треку за посиланням.");
+.WithDescription("Повертає метадані Spotify-треку за посиланням.")
+.RequireRateLimiting("info");
 
 app.MapPost("/api/download", async (TrackRequest request, HttpContext context, ISpotifyService spotify, IDownloadService downloader, DownloadQueue queue) =>
 {
@@ -128,13 +198,12 @@ app.MapPost("/api/download", async (TrackRequest request, HttpContext context, I
     catch (Exception ex)
     {
         app.Logger.LogError(ex, "Не вдалося завантажити трек.");
-        // DownloadService provides safe, user-facing reasons for expected failures
-        // (for example, when YouTube blocks the server or has no matching result).
-        return Results.Problem(detail: ex.Message, statusCode: StatusCodes.Status500InternalServerError);
+        return Results.Problem(detail: "Не вдалося завантажити трек. Спробуйте пізніше.", statusCode: StatusCodes.Status500InternalServerError);
     }
 })
 .WithName("DownloadTrack")
-.WithDescription("Завантажує MP3 треку за Spotify посиланням.");
+.WithDescription("Завантажує MP3 треку за Spotify посиланням.")
+.RequireRateLimiting("download");
 
 app.MapPost("/api/download-cover", async (CoverDownloadRequest request, IHttpClientFactory httpClientFactory) =>
 {
@@ -220,7 +289,8 @@ app.MapPost("/api/download-cover", async (CoverDownloadRequest request, IHttpCli
     }
 })
 .WithName("DownloadCover")
-.WithDescription("Завантажує обкладинку Spotify з читабельною назвою файла.");
+.WithDescription("Завантажує обкладинку Spotify з читабельною назвою файла.")
+.RequireRateLimiting("info");
 
 app.MapPost("/api/collection-info", async (TrackRequest request, ISpotifyService spotify, CancellationToken cancellationToken) =>
 {
@@ -248,7 +318,8 @@ app.MapPost("/api/collection-info", async (TrackRequest request, ISpotifyService
     }
 })
 .WithName("GetCollectionInfo")
-.WithDescription("Повертає список треків Spotify-альбому або плейліста.");
+.WithDescription("Повертає список треків Spotify-альбому або плейліста.")
+.RequireRateLimiting("info");
 
 app.MapPost("/api/download-collection", (TrackRequest request, HttpContext context, CollectionDownloadJobService jobs) =>
 {
@@ -260,7 +331,8 @@ app.MapPost("/api/download-collection", (TrackRequest request, HttpContext conte
 
     try
     {
-        var jobId = jobs.Enqueue(request.Url);
+        var clientKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var jobId = jobs.Enqueue(request.Url, clientKey);
         return Results.Accepted($"/api/download-collection/{jobId}", new { jobId });
     }
     catch (InvalidOperationException ex)
@@ -269,7 +341,8 @@ app.MapPost("/api/download-collection", (TrackRequest request, HttpContext conte
     }
 })
 .WithName("DownloadCollection")
-.WithDescription("Завантажує треки альбому або плейліста в ZIP-архів.");
+.WithDescription("Завантажує треки альбому або плейліста в ZIP-архів.")
+.RequireRateLimiting("download");
 
 app.MapGet("/api/download-collection/{jobId:guid}", (Guid jobId, HttpContext context, CollectionDownloadJobService jobs) =>
 {
@@ -277,7 +350,8 @@ app.MapGet("/api/download-collection/{jobId:guid}", (Guid jobId, HttpContext con
     if (status is null) return Results.NotFound();
     context.Response.Headers.CacheControl = "no-store";
     return Results.Ok(status);
-});
+})
+.RequireRateLimiting("polling");
 
 app.MapGet("/api/download-collection/{jobId:guid}/file", (Guid jobId, HttpContext context, CollectionDownloadJobService jobs) =>
 {
@@ -301,7 +375,8 @@ app.MapGet("/api/download-collection/{jobId:guid}/file", (Guid jobId, HttpContex
         return Task.CompletedTask;
     });
     return Results.File(artifact.Path, "application/zip", artifact.FileName);
-});
+})
+.RequireRateLimiting("polling");
 
 static bool IsSpotifyImageUri(Uri uri)
 {
@@ -323,15 +398,12 @@ static string SafeDownloadFilePart(string value)
     return string.IsNullOrWhiteSpace(safe) ? "Spotify cover" : safe[..Math.Min(safe.Length, 120)];
 }
 
-app.MapGet("/api/visitors", (HttpContext context, string? vid, VisitorService visitors) =>
+app.MapPost("/api/visitors", (HttpContext context, string? vid, VisitorService visitors) =>
 {
-    var count = visitors.GetCount();
+    if (string.IsNullOrWhiteSpace(vid) || vid.Length > 64 || !Guid.TryParse(vid, out _))
+        return Results.BadRequest(new { error = "Некоректний ідентифікатор відвідувача." });
 
-    // Якщо клієнт передав свій унікальний ID з LocalStorage — реєструємо його
-    if (!string.IsNullOrWhiteSpace(vid))
-    {
-        count = visitors.TrackVisitor(vid);
-    }
+    var count = visitors.TrackVisitor(vid);
 
     // Забороняємо Cloudflare та браузеру кешувати цю відповідь
     context.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
@@ -340,7 +412,23 @@ app.MapGet("/api/visitors", (HttpContext context, string? vid, VisitorService vi
     return Results.Ok(new { count });
 })
 .WithName("GetVisitorCount")
-.WithDescription("Повертає кількість унікальних відвідувачів сайту.");
+.WithDescription("Повертає кількість унікальних відвідувачів сайту.")
+.RequireRateLimiting("visitors");
+
+// Обмежуємо /health лише локальними запитами (Docker Healthcheck)
+app.UseWhen(
+    context => context.Request.Path.Equals("/health", StringComparison.OrdinalIgnoreCase),
+    branch => branch.Use(async (context, next) =>
+    {
+        var remoteIp = context.Connection.RemoteIpAddress;
+        if (remoteIp is null || !IPAddress.IsLoopback(remoteIp) || context.Request.Headers.ContainsKey("X-Forwarded-For"))
+        {
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next();
+    }));
 
 // Ендпоінт для перевірки стану застосунку та залежностей (Docker Healthcheck)
 app.MapHealthChecks("/health");

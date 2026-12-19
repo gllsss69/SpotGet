@@ -29,4 +29,5 @@ Only download and use content you have the rights to access. You are responsible
 
 ## Privacy note
 
-SpotGet records visitor IP addresses to count unique visitors. Submitted Spotify links are processed by SpotGet to retrieve metadata and locate audio matches.
+SpotGet stores a browser-generated UUID to count unique visitors. It does not persist visitor IP addresses. Submitted Spotify links are processed by SpotGet to retrieve metadata and locate audio matches.
+

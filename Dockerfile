@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 WORKDIR /src
 
 # Копіюємо файл проєкту і відновлюємо залежності
@@ -10,27 +10,82 @@ COPY . .
 RUN dotnet publish "SpotGet.csproj" -c Release -o /app/publish
 
 # Створюємо фінальний образ
-FROM mcr.microsoft.com/dotnet/aspnet:10.0
+FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
 WORKDIR /app
 
-# Встановлюємо FFmpeg, Python3, curl, deno та yt-dlp
+ARG TARGETARCH
+ARG DENO_VERSION=
+ARG DENO_SHA256=
+ARG YTDLP_VERSION=
+ARG YTDLP_SHA256=
+
+# Встановлюємо FFmpeg, Python3, curl, ca-certificates, unzip
 RUN apt-get update && \
     apt-get install -y --no-install-recommends ffmpeg python3 curl ca-certificates unzip && \
-    curl -fsSL https://deno.land/install.sh | sh -s -- -y && \
-    cp /root/.deno/bin/deno /usr/local/bin/deno && \
-    curl -L https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp -o /usr/local/bin/yt-dlp && \
-    chmod a+rx /usr/local/bin/yt-dlp && \
     rm -rf /var/lib/apt/lists/*
 
-# Копіюємо зібраний проєкт
-COPY --from=build /app/publish .
+# Встановлюємо deno та yt-dlp з перевіркою SHA-256 (якщо передані pinned ARG — звіряємо з ними; інакше з офіційним checksum-файлом релізу)
+RUN set -eux; \
+    arch="${TARGETARCH:-amd64}"; \
+    case "$arch" in \
+      amd64) deno_target="x86_64-unknown-linux-gnu" ;; \
+      arm64) deno_target="aarch64-unknown-linux-gnu" ;; \
+      *) echo "Unsupported architecture: $arch" >&2; exit 1 ;; \
+    esac; \
+    deno_ver="$DENO_VERSION"; \
+    if [ -z "$deno_ver" ]; then \
+      deno_ver="$(curl -fsSL https://dl.deno.land/release-latest.txt)"; \
+    fi; \
+    deno_zip="deno-${deno_target}.zip"; \
+    deno_url="https://github.com/denoland/deno/releases/download/${deno_ver}/${deno_zip}"; \
+    curl -fsSL "$deno_url" -o "/tmp/${deno_zip}"; \
+    if [ -n "$DENO_SHA256" ]; then \
+      echo "${DENO_SHA256}  /tmp/${deno_zip}" | sha256sum -c -; \
+    else \
+      curl -fsSL "${deno_url}.sha256sum" -o "/tmp/${deno_zip}.sha256sum"; \
+      deno_hash="$(awk '{print $1}' "/tmp/${deno_zip}.sha256sum" | head -n1)"; \
+      test -n "$deno_hash"; \
+      echo "${deno_hash}  /tmp/${deno_zip}" | sha256sum -c -; \
+      rm -f "/tmp/${deno_zip}.sha256sum"; \
+    fi; \
+    unzip -q "/tmp/${deno_zip}" deno -d /usr/local/bin; \
+    chmod 0755 /usr/local/bin/deno; \
+    rm -f "/tmp/${deno_zip}"; \
+    ytdlp_ver="$YTDLP_VERSION"; \
+    if [ -z "$ytdlp_ver" ]; then \
+      ytdlp_url="https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download"; \
+    else \
+      ytdlp_url="https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/download/${ytdlp_ver}"; \
+    fi; \
+    curl -fsSL "${ytdlp_url}/yt-dlp" -o /tmp/yt-dlp; \
+    if [ -n "$YTDLP_SHA256" ]; then \
+      echo "${YTDLP_SHA256}  /tmp/yt-dlp" | sha256sum -c -; \
+    else \
+      curl -fsSL "${ytdlp_url}/SHA2-256SUMS" -o /tmp/SHA2-256SUMS; \
+      ytdlp_hash="$(awk '$2 == "yt-dlp" || $2 == "*yt-dlp" {print $1}' /tmp/SHA2-256SUMS | head -n1)"; \
+      test -n "$ytdlp_hash"; \
+      echo "${ytdlp_hash}  /tmp/yt-dlp" | sha256sum -c -; \
+      rm -f /tmp/SHA2-256SUMS; \
+    fi; \
+    install -m 0755 /tmp/yt-dlp /usr/local/bin/yt-dlp; \
+    rm -f /tmp/yt-dlp
 
-# Створюємо необхідні директорії з повними правами на запис для сумісності з mounted volumes
-RUN mkdir -p /app/data /tmp/deno-cache /tmp/cache && \
-    chmod 777 /app/data /tmp/deno-cache /tmp/cache
+# Копіюємо зібраний проєкт (лише для читання користувачу застосунку)
+COPY --from=build --chown=root:10001 /app/publish .
+
+# Створюємо системного користувача та каталоги з правами запису лише там, де потрібно
+RUN groupadd --system --gid 10001 app && \
+    useradd --system --uid 10001 --gid app --home-dir /tmp --no-create-home --shell /usr/sbin/nologin app && \
+    mkdir -p /app/data /tmp/deno-cache /tmp/cache && \
+    chmod -R a-w,a+rX /app && \
+    chown -R 10001:10001 /app/data /tmp/deno-cache /tmp/cache && \
+    chmod 750 /app/data /tmp/deno-cache /tmp/cache
+
+USER 10001:10001
 
 EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080
+ENV HOME=/tmp
 ENV PYTHONUTF8=1
 ENV LANG=C.UTF-8
 ENV LC_ALL=C.UTF-8

@@ -2,11 +2,13 @@ services:
   web:
     build: .
     container_name: spotget-app
+    environment:
+      TrustedProxies: ${SPOTGET_TRUSTED_PROXIES:-}
     ports:
-      - "80:8080"
+      - "127.0.0.1:8080:8080"
     volumes:
       - visitor-data:/app/data
-      - ./cookies.txt:/app/data/cookies.txt
+      - ./cookies.txt:/app/data/cookies.txt:ro
     restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8080/health || exit 1"]

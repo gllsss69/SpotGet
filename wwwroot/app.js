@@ -827,13 +827,18 @@ function formatDuration(ms) {
     try {
         // Отримуємо або генеруємо унікальний ID для цього браузера
         let vid = localStorage.getItem('spotget_vid');
-        if (!vid) {
-            // Генеруємо випадковий ID (fallback для старих браузерів, якщо crypto.randomUUID недоступний)
-            vid = window.crypto && crypto.randomUUID ? crypto.randomUUID() : 'vid_' + Date.now().toString(36) + Math.random().toString(36).substring(2);
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(vid || '')) {
+            // Генеруємо UUID, який сервер може перевірити без зберігання довільних значень.
+            vid = window.crypto && window.crypto.randomUUID
+                ? window.crypto.randomUUID()
+                : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, char => {
+                    const random = Math.random() * 16 | 0;
+                    return (char === 'x' ? random : (random & 0x3 | 0x8)).toString(16);
+                });
             localStorage.setItem('spotget_vid', vid);
         }
 
-        const res = await fetch(`/api/visitors?vid=${vid}&_=${Date.now()}`);
+        const res = await fetch(`/api/visitors?vid=${encodeURIComponent(vid)}`, { method: 'POST' });
         const data = await res.json();
         const el = document.getElementById('visitorCount');
         if (el && data.count !== undefined) {

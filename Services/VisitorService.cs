@@ -4,14 +4,16 @@ using System.Text.Json;
 namespace SpotGet.Services;
 
 /// <summary>
-/// Підраховує унікальних відвідувачів сайту за IP-адресою.
+/// Підраховує унікальних відвідувачів сайту за UUID браузера.
 /// Зберігає дані у JSON-файл, щоб лічильник не скидався при перезапуску Docker.
 /// </summary>
 public class VisitorService
 {
-    private readonly ConcurrentDictionary<string, byte> _uniqueIps = new();
+    private const int MaxVisitors = 5_000;
+    private readonly ConcurrentDictionary<string, byte> _visitorIds = new();
     private readonly string _dataFilePath;
     private readonly object _fileLock = new();
+    private readonly object _trackLock = new();
 
     public VisitorService()
     {
@@ -24,26 +26,30 @@ public class VisitorService
     }
 
     /// <summary>
-    /// Реєструє відвідувача за IP. Повертає загальну кількість унікальних відвідувачів.
+    /// Реєструє відвідувача за UUID браузера. Повертає загальну кількість унікальних відвідувачів.
     /// </summary>
-    public int TrackVisitor(string? ipAddress)
+    public int TrackVisitor(string? visitorId)
     {
-        if (!string.IsNullOrWhiteSpace(ipAddress))
+        if (!Guid.TryParse(visitorId, out var parsedVisitorId))
+            return _visitorIds.Count;
+
+        var normalizedId = parsedVisitorId.ToString("D");
+        lock (_trackLock)
         {
-            if (_uniqueIps.TryAdd(ipAddress, 0))
+            if (_visitorIds.Count < MaxVisitors && _visitorIds.TryAdd(normalizedId, 0))
             {
                 // Новий унікальний відвідувач — зберігаємо на диск
                 SaveToFile();
             }
         }
 
-        return _uniqueIps.Count;
+        return _visitorIds.Count;
     }
 
     /// <summary>
     /// Повертає поточну кількість унікальних відвідувачів без реєстрації нового.
     /// </summary>
-    public int GetCount() => _uniqueIps.Count;
+    public int GetCount() => _visitorIds.Count;
 
     private void LoadFromFile()
     {
@@ -52,11 +58,15 @@ public class VisitorService
             if (File.Exists(_dataFilePath))
             {
                 var json = File.ReadAllText(_dataFilePath);
-                var ips = JsonSerializer.Deserialize<string[]>(json);
-                if (ips != null)
+                var visitorIds = JsonSerializer.Deserialize<string[]>(json);
+                if (visitorIds != null)
                 {
-                    foreach (var ip in ips)
-                        _uniqueIps.TryAdd(ip, 0);
+                    foreach (var visitorId in visitorIds)
+                    {
+                        if (_visitorIds.Count >= MaxVisitors) break;
+                        if (Guid.TryParse(visitorId, out var parsedVisitorId))
+                            _visitorIds.TryAdd(parsedVisitorId.ToString("D"), 0);
+                    }
                 }
             }
         }
@@ -70,13 +80,16 @@ public class VisitorService
     {
         lock (_fileLock)
         {
+            var tempPath = $"{_dataFilePath}.tmp";
             try
             {
-                var json = JsonSerializer.Serialize(_uniqueIps.Keys.ToArray());
-                File.WriteAllText(_dataFilePath, json);
+                var json = JsonSerializer.Serialize(_visitorIds.Keys.ToArray());
+                File.WriteAllText(tempPath, json);
+                File.Move(tempPath, _dataFilePath, overwrite: true);
             }
             catch
             {
+                try { if (File.Exists(tempPath)) File.Delete(tempPath); } catch { /* ignore */ }
                 // Ігноруємо помилки запису (наприклад, недостатньо прав)
             }
         }

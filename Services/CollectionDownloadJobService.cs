@@ -20,8 +20,13 @@ public sealed record CollectionDownloadArtifact(string Path, string FileName, in
 /// <summary>Processes long collection downloads outside the HTTP request lifetime.</summary>
 public sealed class CollectionDownloadJobService : BackgroundService
 {
+    private const int MaxTracksPerJob = 50;
+    private const long MinimumFreeDiskBytes = 512L * 1024 * 1024;
+    private static readonly TimeSpan MaxJobDuration = TimeSpan.FromMinutes(30);
     private readonly Channel<DownloadJob> _queue = Channel.CreateBounded<DownloadJob>(5);
     private readonly ConcurrentDictionary<Guid, DownloadJob> _jobs = new();
+    private readonly Dictionary<string, int> _activeJobsByClient = new(StringComparer.Ordinal);
+    private readonly object _clientQuotaLock = new();
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<CollectionDownloadJobService> _logger;
 
@@ -31,14 +36,23 @@ public sealed class CollectionDownloadJobService : BackgroundService
         _logger = logger;
     }
 
-    public Guid Enqueue(string url)
+    public Guid Enqueue(string url, string clientKey)
     {
         PruneExpiredJobs();
-        var job = new DownloadJob(Guid.NewGuid(), url);
+        lock (_clientQuotaLock)
+        {
+            _activeJobsByClient.TryGetValue(clientKey, out var activeJobs);
+            if (activeJobs >= 2)
+                throw new InvalidOperationException("Для вашої адреси вже очікують або виконуються два завантаження колекцій.");
+            _activeJobsByClient[clientKey] = activeJobs + 1;
+        }
+
+        var job = new DownloadJob(Guid.NewGuid(), url, clientKey);
         _jobs[job.Id] = job;
         if (!_queue.Writer.TryWrite(job))
         {
             _jobs.TryRemove(job.Id, out _);
+            ReleaseClientSlot(clientKey);
             throw new InvalidOperationException("Не вдалося додати завантаження до черги.");
         }
         return job.Id;
@@ -108,35 +122,58 @@ public sealed class CollectionDownloadJobService : BackgroundService
                 job.Fail("Не вдалося завантажити колекцію. Спробуйте пізніше.");
                 DeleteDirectory(job.OutputDirectory, job.Id);
             }
+            finally
+            {
+                ReleaseClientSlot(job.ClientKey);
+            }
+        }
+    }
+
+    private void ReleaseClientSlot(string clientKey)
+    {
+        lock (_clientQuotaLock)
+        {
+            if (!_activeJobsByClient.TryGetValue(clientKey, out var count)) return;
+            if (count <= 1) _activeJobsByClient.Remove(clientKey);
+            else _activeJobsByClient[clientKey] = count - 1;
         }
     }
 
     private async Task ProcessAsync(DownloadJob job, CancellationToken stoppingToken)
     {
+        using var jobCts = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        jobCts.CancelAfter(MaxJobDuration);
+        var jobToken = jobCts.Token;
         job.SetStatus("preparing");
         using var scope = _scopeFactory.CreateScope();
         var spotify = scope.ServiceProvider.GetRequiredService<ISpotifyService>();
         var downloader = scope.ServiceProvider.GetRequiredService<IDownloadService>();
         var queue = scope.ServiceProvider.GetRequiredService<DownloadQueue>();
-        var collection = await spotify.GetCollectionInfoAsync(job.Url, stoppingToken);
-        if (collection.Tracks.Count > 1000)
-            throw new InvalidOperationException("За один раз можна завантажити не більше 1000 треків.");
+        var collection = await spotify.GetCollectionInfoAsync(job.Url, jobToken);
+        if (collection.Tracks.Count > MaxTracksPerJob)
+            throw new InvalidOperationException($"За один раз можна завантажити не більше {MaxTracksPerJob} треків.");
 
         job.SetStatus("downloading");
         job.SetProgress(0, collection.Tracks.Count);
         var tempDirectory = Path.Combine(Path.GetTempPath(), $"spotget_job_{job.Id:N}");
         Directory.CreateDirectory(tempDirectory);
         var activeMarker = Path.Combine(tempDirectory, ".in-progress");
-        await File.WriteAllTextAsync(activeMarker, string.Empty, stoppingToken);
+        EnsureSufficientDiskSpace(tempDirectory);
+        await File.WriteAllTextAsync(activeMarker, string.Empty, jobToken);
         job.SetOutputDirectory(tempDirectory);
         var zipPath = Path.Combine(tempDirectory, "collection.zip");
         var skippedTracks = new List<string>();
         var completed = 0;
+        using var collectionSlots = new SemaphoreSlim(2, 2);
 
         var results = await Task.WhenAll(collection.Tracks.Select(async (track, index) =>
         {
+            var acquiredSlot = false;
             try
             {
+                await collectionSlots.WaitAsync(jobToken);
+                acquiredSlot = true;
+                EnsureSufficientDiskSpace(tempDirectory);
                 var trackPath = await queue.EnqueueAsync(async cancellationToken =>
                 {
                     if (string.Equals(collection.Type, "playlist", StringComparison.OrdinalIgnoreCase) &&
@@ -154,7 +191,7 @@ public sealed class CollectionDownloadJobService : BackgroundService
                         }
                     }
                     return await downloader.DownloadAndTagTrackAsync(track, cancellationToken);
-                }, stoppingToken);
+                }, jobToken);
                 var retainedPath = Path.Combine(tempDirectory, $"track_{index:D4}.mp3");
                 File.Move(trackPath, retainedPath, overwrite: true);
                 try
@@ -166,21 +203,25 @@ public sealed class CollectionDownloadJobService : BackgroundService
                 catch (Exception ex) { _logger.LogWarning(ex, "Не вдалося прибрати тимчасовий файл треку {Title}", track.Title); }
                 return (Path: (string?)retainedPath, Failure: (string?)null);
             }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { throw; }
+            catch (OperationCanceledException) when (jobToken.IsCancellationRequested) { throw; }
+            catch (InsufficientDiskSpaceException) { throw; }
             catch (Exception ex)
             {
-                var failure = $"{index + 1:00}. {track.Artist} - {track.Title}: {ex.Message}";
+                var safeReason = ex is InvalidOperationException ? ex.Message : "помилка завантаження.";
+                var failure = $"{index + 1:00}. {track.Artist} - {track.Title}: {safeReason}";
                 _logger.LogWarning(ex, "Не вдалося завантажити трек {TrackNumber}: {Title}", index + 1, track.Title);
                 return (Path: (string?)null, Failure: failure);
             }
             finally
             {
+                if (acquiredSlot) collectionSlots.Release();
                 job.SetProgress(Interlocked.Increment(ref completed), collection.Tracks.Count);
             }
         }));
 
         var downloaded = 0;
         job.SetStatus("packing");
+        EnsureSufficientDiskSpace(tempDirectory);
         using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
             for (var i = 0; i < collection.Tracks.Count; i++)
@@ -198,13 +239,19 @@ public sealed class CollectionDownloadJobService : BackgroundService
                     var entry = archive.CreateEntry($"{i + 1:00} - {SafeFilePart(track.Title)}.mp3", CompressionLevel.Fastest);
                     await using var source = File.OpenRead(trackPath);
                     await using var destination = entry.Open();
-                    await source.CopyToAsync(destination, stoppingToken);
+                    await source.CopyToAsync(destination, jobToken);
                     downloaded++;
                 }
+                catch (OperationCanceledException) when (jobToken.IsCancellationRequested) { throw; }
                 catch (Exception ex)
                 {
-                    skippedTracks.Add($"{i + 1:00}. {track.Artist} - {track.Title}: {ex.Message}");
+                    skippedTracks.Add($"{i + 1:00}. {track.Artist} - {track.Title}: не вдалося додати до архіву.");
                     _logger.LogWarning(ex, "Не вдалося додати трек {TrackNumber} до ZIP: {Title}", i + 1, track.Title);
+                }
+                finally
+                {
+                    try { File.Delete(trackPath); }
+                    catch (IOException) { }
                 }
             }
 
@@ -225,6 +272,15 @@ public sealed class CollectionDownloadJobService : BackgroundService
         job.Complete(zipPath, $"{SafeFilePart(collection.Title)}.zip", skippedTracks.Count, tempDirectory);
     }
 
+    private static void EnsureSufficientDiskSpace(string directory)
+    {
+        var tempRoot = Path.GetPathRoot(directory) ?? "/";
+        if (new DriveInfo(tempRoot).AvailableFreeSpace < MinimumFreeDiskBytes)
+            throw new InsufficientDiskSpaceException("На сервері недостатньо вільного місця для завантаження.");
+    }
+
+    private sealed class InsufficientDiskSpaceException(string message) : IOException(message);
+
     private void PruneExpiredJobs()
     {
         var expiry = DateTimeOffset.UtcNow.AddHours(-2);
@@ -243,11 +299,12 @@ public sealed class CollectionDownloadJobService : BackgroundService
         return string.IsNullOrWhiteSpace(safe) ? "Spotify collection" : safe[..Math.Min(safe.Length, 100)];
     }
 
-    private sealed class DownloadJob(Guid id, string url)
+    private sealed class DownloadJob(Guid id, string url, string clientKey)
     {
         public object Sync { get; } = new();
         public Guid Id { get; } = id;
         public string Url { get; } = url;
+        public string ClientKey { get; } = clientKey;
         public string Status { get; private set; } = "queued";
         public int Progress { get; private set; }
         public int Total { get; private set; }
@@ -290,7 +347,11 @@ public sealed class CollectionDownloadJobService : BackgroundService
             }
         }
         public void Fail(string error) { lock (Sync) { Status = "failed"; Error = error; UpdatedAt = DateTimeOffset.UtcNow; } }
-        public bool IsExpired(DateTimeOffset expiry) { lock (Sync) return UpdatedAt < expiry; }
+        public bool IsExpired(DateTimeOffset expiry)
+        {
+            lock (Sync)
+                return Status is "completed" or "failed" or "delivered" && UpdatedAt < expiry;
+        }
         public CollectionDownloadJobStatus GetStatus()
         {
             lock (Sync)
