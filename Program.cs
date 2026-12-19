@@ -183,13 +183,17 @@ app.MapPost("/api/download", async (TrackRequest request, HttpContext context, I
     if (string.IsNullOrWhiteSpace(request.Url) || request.Url.Length > 2000)
         return Results.BadRequest(new { error = "Поле 'url' не може бути порожнім або занадто довгим." });
 
+    if (!AudioFormatInfo.TryParse(request.Format, out var outputFormat))
+        return Results.BadRequest(new { error = "Непідтримуваний аудіоформат. Дозволені: mp3, flac, wav." });
+
     try
     {
         var track = await spotify.GetTrackInfoAsync(request.Url, context.RequestAborted);
-        var filePath = await queue.EnqueueAsync(ct => downloader.DownloadAndTagTrackAsync(track, ct), context.RequestAborted);
+        var filePath = await queue.EnqueueAsync(ct => downloader.DownloadAndTagTrackAsync(track, outputFormat, ct), context.RequestAborted);
+        var fileName = $"{SafeDownloadFilePart($"{track.Artist} - {track.Title}")}.{outputFormat.Extension}";
         
         var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);
-        return Results.File(stream, "audio/mpeg");
+        return Results.File(stream, outputFormat.ContentType, fileName);
     }
     catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
     {
@@ -202,7 +206,7 @@ app.MapPost("/api/download", async (TrackRequest request, HttpContext context, I
     }
 })
 .WithName("DownloadTrack")
-.WithDescription("Завантажує MP3 треку за Spotify посиланням.")
+.WithDescription("Завантажує аудіо треку (MP3, FLAC або WAV) за Spotify посиланням.")
 .RequireRateLimiting("download");
 
 app.MapPost("/api/download-cover", async (CoverDownloadRequest request, IHttpClientFactory httpClientFactory) =>
@@ -326,13 +330,16 @@ app.MapPost("/api/download-collection", (TrackRequest request, HttpContext conte
     if (string.IsNullOrWhiteSpace(request.Url) || request.Url.Length > 2000)
         return Results.BadRequest(new { error = "Посилання не може бути порожнім або занадто довгим." });
 
+    if (!AudioFormatInfo.TryParse(request.Format, out var outputFormat))
+        return Results.BadRequest(new { error = "Непідтримуваний аудіоформат. Дозволені: mp3, flac, wav." });
+
     if (!context.Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase))
         return Results.Conflict(new { error = "Оновіть сторінку перед початком завантаження." });
 
     try
     {
         var clientKey = context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-        var jobId = jobs.Enqueue(request.Url, clientKey);
+        var jobId = jobs.Enqueue(request.Url, clientKey, outputFormat);
         return Results.Accepted($"/api/download-collection/{jobId}", new { jobId });
     }
     catch (InvalidOperationException ex)

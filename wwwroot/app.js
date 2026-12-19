@@ -24,6 +24,7 @@ const downloadNotification = document.getElementById('downloadNotification');
 const downloadNotificationMessage = document.getElementById('downloadNotificationMessage');
 let downloadNotificationTimeout;
 let downloadNotificationHideTimeout;
+let downloadNotificationFrame;
 const errorMessage = document.getElementById('errorMessage');
 
 const resultSection = document.getElementById('resultSection');
@@ -55,6 +56,183 @@ const dlLoader = downloadBtn.querySelector('.dl-loader');
 const downloadProgressTrack = downloadBtn.querySelector('.download-progress-track');
 const downloadProgressFill = downloadProgressTrack.querySelector('.download-progress-fill');
 const downloadProgressLabel = downloadBtn.querySelector('.download-progress-label');
+
+const downloadFormatBtn = document.getElementById('downloadFormatBtn');
+const collectionFormatBtn = document.getElementById('collectionFormatBtn');
+const formatDropdowns = Array.from(document.querySelectorAll('[data-format-dropdown]'));
+const supportedFormats = ['mp3', 'flac', 'wav'];
+let selectedFormat = supportedFormats.includes(localStorage.getItem('spotget_format'))
+    ? localStorage.getItem('spotget_format')
+    : 'mp3';
+const formatMenuCloseTimers = new WeakMap();
+const formatMenuOpenFrames = new WeakMap();
+
+function getFormatLabel(format = selectedFormat) {
+    return format.toUpperCase();
+}
+
+function updateFormatUI() {
+    const label = getFormatLabel();
+    const t = translations[currentLang];
+    if (dlText && t.downloadFormatLabel) {
+        dlText.textContent = t.downloadFormatLabel.replace('{format}', label);
+    }
+    if (collectionDlText && t.downloadCollectionFormat) {
+        collectionDlText.textContent = t.downloadCollectionFormat.replace('{format}', label);
+    }
+    document.querySelectorAll('.format-option').forEach(option => {
+        option.setAttribute('aria-checked', String(option.dataset.format === selectedFormat));
+    });
+}
+
+function setSelectedFormat(format) {
+    if (!supportedFormats.includes(format)) return;
+    selectedFormat = format;
+    localStorage.setItem('spotget_format', format);
+    updateFormatUI();
+}
+
+function closeFormatMenu(container, restoreFocus = false) {
+    if (!container) return;
+    const toggle = container.querySelector('.download-split-toggle');
+    const menu = container.querySelector('.format-menu');
+    const card = container.closest('.result-card, .collection-card');
+    if (!toggle || !menu) return;
+
+    const pendingOpenFrame = formatMenuOpenFrames.get(menu);
+    if (pendingOpenFrame) {
+        cancelAnimationFrame(pendingOpenFrame);
+        formatMenuOpenFrames.delete(menu);
+    }
+
+    if (toggle.getAttribute('aria-expanded') !== 'true') return;
+
+    toggle.setAttribute('aria-expanded', 'false');
+    menu.classList.remove('is-open');
+    const previousTimer = formatMenuCloseTimers.get(menu);
+    if (previousTimer) window.clearTimeout(previousTimer);
+
+    const finishClose = () => {
+        if (menu.classList.contains('is-open')) return;
+        menu.hidden = true;
+        if (card) card.classList.remove('is-format-menu-open');
+    };
+
+    if (prefersReducedMotion) {
+        finishClose();
+    } else {
+        formatMenuCloseTimers.set(menu, window.setTimeout(finishClose, 160));
+    }
+
+    if (restoreFocus) toggle.focus();
+}
+
+function closeAllFormatMenus(exceptContainer = null, restoreFocus = false) {
+    formatDropdowns.forEach(container => {
+        if (container !== exceptContainer) closeFormatMenu(container, restoreFocus);
+    });
+}
+
+function openFormatMenu(container, focusSelected = false) {
+    const toggle = container.querySelector('.download-split-toggle');
+    const menu = container.querySelector('.format-menu');
+    const card = container.closest('.result-card, .collection-card');
+    if (!toggle || !menu || toggle.disabled) return;
+
+    closeAllFormatMenus(container);
+    const previousTimer = formatMenuCloseTimers.get(menu);
+    if (previousTimer) {
+        window.clearTimeout(previousTimer);
+        formatMenuCloseTimers.delete(menu);
+    }
+    const previousFrame = formatMenuOpenFrames.get(menu);
+    if (previousFrame) {
+        cancelAnimationFrame(previousFrame);
+        formatMenuOpenFrames.delete(menu);
+    }
+
+    if (card) card.classList.add('is-format-menu-open');
+    const wasHidden = menu.hidden;
+    menu.hidden = false;
+    toggle.setAttribute('aria-expanded', 'true');
+
+    if (wasHidden && !prefersReducedMotion) {
+        void menu.offsetWidth;
+    }
+
+    const activateMenu = () => {
+        formatMenuOpenFrames.delete(menu);
+        if (toggle.getAttribute('aria-expanded') !== 'true') return;
+        menu.classList.add('is-open');
+        if (focusSelected) {
+            const active = menu.querySelector('.format-option[aria-checked="true"]') || menu.querySelector('.format-option');
+            if (active) active.focus();
+        }
+    };
+
+    if (!wasHidden || prefersReducedMotion) {
+        activateMenu();
+    } else {
+        formatMenuOpenFrames.set(menu, requestAnimationFrame(activateMenu));
+    }
+}
+
+formatDropdowns.forEach(container => {
+    const toggle = container.querySelector('.download-split-toggle');
+    const menu = container.querySelector('.format-menu');
+    if (!toggle || !menu) return;
+
+    toggle.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (toggle.getAttribute('aria-expanded') === 'true') closeFormatMenu(container);
+        else openFormatMenu(container, false);
+    });
+
+    toggle.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            openFormatMenu(container, true);
+        }
+    });
+
+    menu.addEventListener('keydown', (e) => {
+        const options = Array.from(menu.querySelectorAll('.format-option'));
+        const currentIndex = options.indexOf(document.activeElement);
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            closeFormatMenu(container, true);
+        } else if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            options[(currentIndex + 1 + options.length) % options.length]?.focus();
+        } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            options[(currentIndex - 1 + options.length) % options.length]?.focus();
+        } else if (e.key === 'Home') {
+            e.preventDefault();
+            options[0]?.focus();
+        } else if (e.key === 'End') {
+            e.preventDefault();
+            options[options.length - 1]?.focus();
+        } else if (e.key === 'Tab') {
+            closeFormatMenu(container);
+        }
+    });
+
+    menu.querySelectorAll('.format-option').forEach(option => {
+        option.addEventListener('click', () => {
+            setSelectedFormat(option.dataset.format);
+            closeFormatMenu(container, true);
+        });
+    });
+});
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-format-dropdown]')) closeAllFormatMenus();
+});
+
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeAllFormatMenus(null, false);
+});
 
 const resultCover = document.querySelector('.result-cover');
 const downloadCoverBtn = document.getElementById('downloadCoverBtn');
@@ -92,18 +270,24 @@ if (audioVisualizer) {
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 if (!prefersReducedMotion && 'IntersectionObserver' in window) {
-    const revealTargets = document.querySelectorAll('.info-card, .usage-steps li');
+    // One entrance per container: animate info cards themselves, not their child list items.
+    const revealTargets = Array.from(document.querySelectorAll('.info-card'));
+    let isInitialBatch = true;
     const revealObserver = new IntersectionObserver(entries => {
-        entries.forEach(entry => {
-            if (!entry.isIntersecting) return;
+        const visibleEntries = entries.filter(entry => entry.isIntersecting);
+        visibleEntries.forEach((entry, order) => {
+            const delay = isInitialBatch
+                ? 240 + (order === 0 ? 0 : 90)
+                : (order === 0 ? 0 : 75);
+            entry.target.style.setProperty('--reveal-delay', `${delay}ms`);
             entry.target.classList.add('is-visible');
             revealObserver.unobserve(entry.target);
         });
-    }, { threshold: 0.12, rootMargin: '0px 0px -24px 0px' });
+        isInitialBatch = false;
+    }, { threshold: 0.1, rootMargin: '0px 0px -16px 0px' });
 
-    revealTargets.forEach((element, index) => {
+    revealTargets.forEach(element => {
         element.classList.add('scroll-reveal');
-        element.style.setProperty('--reveal-delay', `${Math.min(index % 6, 4) * 80}ms`);
         revealObserver.observe(element);
     });
 }
@@ -118,8 +302,11 @@ let audioSourceElement = null;
 let visualizerAnimationFrame = null;
 let frequencyData = null;
 let frequencyBands = [];
-let visualizerLevels = Array(visualizerBarCount).fill(0.025);
+const VISUALIZER_MIN_LEVEL = 0.025;
+let visualizerLevels = Array(visualizerBarCount).fill(VISUALIZER_MIN_LEVEL);
 let lastVisualizerFrameTime = 0;
+let isVisualizerFadingOut = false;
+let visualizerFadeOutElapsed = 0;
 
 function connectPreviewVisualizer(audio) {
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -130,7 +317,7 @@ function connectPreviewVisualizer(audio) {
             audioContext = new AudioContextClass();
             audioAnalyser = audioContext.createAnalyser();
             audioAnalyser.fftSize = 1024;
-            audioAnalyser.smoothingTimeConstant = 0.84;
+            audioAnalyser.smoothingTimeConstant = 0.86;
             audioAnalyser.connect(audioContext.destination);
             frequencyData = new Uint8Array(audioAnalyser.frequencyBinCount);
             const minBin = 1;
@@ -157,51 +344,93 @@ function connectPreviewVisualizer(audio) {
     }
 }
 
-function startPreviewVisualizer() {
-    if (!audioAnalyser || visualizerAnimationFrame !== null) return;
-    document.body.classList.add('audio-preview-playing');
+function renderVisualizerFrame(timestamp) {
+    const deltaTime = lastVisualizerFrameTime
+        ? Math.min(timestamp - lastVisualizerFrameTime, 50)
+        : 16.67;
+    lastVisualizerFrameTime = timestamp;
 
-    const renderFrame = timestamp => {
-        if (!audioAnalyser || !currentAudio || currentAudio.paused) {
-            stopPreviewVisualizer();
+    if (!isVisualizerFadingOut && (!audioAnalyser || !currentAudio || currentAudio.paused)) {
+        stopPreviewVisualizer();
+        if (!isVisualizerFadingOut) return;
+    }
+
+    if (isVisualizerFadingOut) {
+        visualizerFadeOutElapsed += deltaTime;
+        const decayBlend = 1 - Math.exp(-deltaTime / 240);
+        let maxRemaining = 0;
+
+        visualizerBars.forEach((bar, index) => {
+            const nextLevel = visualizerLevels[index] + (VISUALIZER_MIN_LEVEL - visualizerLevels[index]) * decayBlend;
+            visualizerLevels[index] = nextLevel;
+            bar.style.transform = `scaleY(${nextLevel.toFixed(3)})`;
+            const remaining = Math.abs(nextLevel - VISUALIZER_MIN_LEVEL);
+            if (remaining > maxRemaining) maxRemaining = remaining;
+        });
+
+        if ((maxRemaining < 0.002 && visualizerFadeOutElapsed >= 650) || visualizerFadeOutElapsed >= 1200) {
+            visualizerLevels.fill(VISUALIZER_MIN_LEVEL);
+            visualizerBars.forEach(bar => { bar.style.transform = `scaleY(${VISUALIZER_MIN_LEVEL})`; });
+            visualizerAnimationFrame = null;
+            lastVisualizerFrameTime = 0;
+            isVisualizerFadingOut = false;
+            visualizerFadeOutElapsed = 0;
             return;
         }
 
-        audioAnalyser.getByteFrequencyData(frequencyData);
-        const binCount = frequencyData.length;
-        const deltaTime = lastVisualizerFrameTime
-            ? Math.min(timestamp - lastVisualizerFrameTime, 50)
-            : 16.67;
-        lastVisualizerFrameTime = timestamp;
+        visualizerAnimationFrame = requestAnimationFrame(renderVisualizerFrame);
+        return;
+    }
 
-        visualizerBars.forEach((bar, index) => {
-            const { start, end } = frequencyBands[index];
-            let sum = 0;
-            for (let bin = start; bin < Math.min(end, binCount); bin++) sum += frequencyData[bin];
-            const average = sum / Math.max(1, Math.min(end, binCount) - start);
-            const targetLevel = 0.025 + (average / 255) * 0.78;
-            const responseTime = targetLevel > visualizerLevels[index] ? 110 : 210;
-            const blend = 1 - Math.exp(-deltaTime / responseTime);
-            visualizerLevels[index] += (targetLevel - visualizerLevels[index]) * blend;
-            bar.style.setProperty('--audio-level', visualizerLevels[index].toFixed(3));
-        });
+    audioAnalyser.getByteFrequencyData(frequencyData);
+    const binCount = frequencyData.length;
 
-        visualizerAnimationFrame = requestAnimationFrame(renderFrame);
-    };
+    visualizerBars.forEach((bar, index) => {
+        const { start, end } = frequencyBands[index];
+        let sum = 0;
+        for (let bin = start; bin < Math.min(end, binCount); bin++) sum += frequencyData[bin];
+        const average = sum / Math.max(1, Math.min(end, binCount) - start);
+        const targetLevel = VISUALIZER_MIN_LEVEL + (average / 255) * 0.78;
+        const responseTime = targetLevel > visualizerLevels[index] ? 95 : 230;
+        const blend = 1 - Math.exp(-deltaTime / responseTime);
+        visualizerLevels[index] += (targetLevel - visualizerLevels[index]) * blend;
+        bar.style.transform = `scaleY(${visualizerLevels[index].toFixed(3)})`;
+    });
 
+    visualizerAnimationFrame = requestAnimationFrame(renderVisualizerFrame);
+}
+
+function startPreviewVisualizer() {
+    if (!audioAnalyser) return;
+    isVisualizerFadingOut = false;
+    visualizerFadeOutElapsed = 0;
+    document.body.classList.add('audio-preview-playing');
+
+    if (visualizerAnimationFrame !== null) return;
     lastVisualizerFrameTime = 0;
-    visualizerAnimationFrame = requestAnimationFrame(renderFrame);
+    visualizerAnimationFrame = requestAnimationFrame(renderVisualizerFrame);
 }
 
 function stopPreviewVisualizer() {
-    if (visualizerAnimationFrame !== null) {
-        cancelAnimationFrame(visualizerAnimationFrame);
-        visualizerAnimationFrame = null;
-    }
     document.body.classList.remove('audio-preview-playing');
-    lastVisualizerFrameTime = 0;
-    visualizerLevels.fill(0.025);
-    visualizerBars.forEach(bar => bar.style.setProperty('--audio-level', '0.025'));
+
+    if (prefersReducedMotion || visualizerAnimationFrame === null) {
+        if (visualizerAnimationFrame !== null) {
+            cancelAnimationFrame(visualizerAnimationFrame);
+            visualizerAnimationFrame = null;
+        }
+        isVisualizerFadingOut = false;
+        visualizerFadeOutElapsed = 0;
+        lastVisualizerFrameTime = 0;
+        visualizerLevels.fill(VISUALIZER_MIN_LEVEL);
+        visualizerBars.forEach(bar => { bar.style.transform = `scaleY(${VISUALIZER_MIN_LEVEL})`; });
+        return;
+    }
+
+    if (!isVisualizerFadingOut) {
+        isVisualizerFadingOut = true;
+        visualizerFadeOutElapsed = 0;
+    }
 }
 
 // Paste button
@@ -223,6 +452,7 @@ form.addEventListener('submit', async (e) => {
     if (!url) return;
 
     setLoading(true);
+    closeAllFormatMenus();
     hideError();
     hideResult();
     stopAudio();
@@ -257,13 +487,15 @@ downloadCollectionBtn.addEventListener('click', async () => {
     const url = currentCollection?.spotifyUrl || urlInput.value.trim();
     if (!url) return;
 
+    const format = selectedFormat;
+    closeAllFormatMenus();
     setCollectionDownloadLoading(true);
     hideError();
     try {
         const startResponse = await fetch('/api/download-collection', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({ url }),
+            body: JSON.stringify({ url, format }),
         });
         if (!startResponse.ok) {
             const data = await startResponse.json().catch(() => ({}));
@@ -360,6 +592,8 @@ downloadBtn.addEventListener('click', async () => {
     const url = urlInput.value.trim();
     if (!url) return;
 
+    const format = selectedFormat;
+    closeAllFormatMenus();
     setDownloadLoading(true);
     hideError();
 
@@ -367,7 +601,7 @@ downloadBtn.addEventListener('click', async () => {
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url }),
+            body: JSON.stringify({ url, format }),
         });
 
         if (!response.ok) {
@@ -382,7 +616,7 @@ downloadBtn.addEventListener('click', async () => {
             setProgress(downloadProgressTrack, downloadProgressFill, percent, label);
         });
 
-        let filename = `${trackArtist.textContent} - ${trackTitle.textContent}.mp3`;
+        let filename = `${trackArtist.textContent} - ${trackTitle.textContent}.${format}`;
         const disposition = response.headers.get('Content-Disposition');
         if (disposition) {
             const utf8Match = disposition.match(/filename\*=UTF-8''([^;\n]*)/i);
@@ -509,7 +743,7 @@ function stopAudio() {
     }
     stopPreviewVisualizer();
     isPlaying = false;
-    previewProgress.style.width = '0%';
+    previewProgress.style.transform = 'scaleX(0)';
     updatePlayIcon(false);
 }
 
@@ -517,6 +751,7 @@ function stopAudio() {
 
 function setDownloadLoading(on) {
     downloadBtn.disabled = on;
+    if (downloadFormatBtn) downloadFormatBtn.disabled = on;
     dlText.hidden = on;
     dlLoader.hidden = !on;
     if (on) {
@@ -527,6 +762,7 @@ function setDownloadLoading(on) {
 
 function setCollectionDownloadLoading(on) {
     downloadCollectionBtn.disabled = on;
+    if (collectionFormatBtn) collectionFormatBtn.disabled = on;
     collectionDlText.hidden = on;
     collectionDlLoader.hidden = !on;
     collectionDlProgress.textContent = on ? translations[currentLang].collectionPreparing : '';
@@ -536,11 +772,11 @@ function setCollectionDownloadLoading(on) {
 function setProgress(track, fill, percent, label) {
     track.classList.toggle('is-indeterminate', percent === null);
     if (percent === null) {
-        fill.style.width = '';
+        fill.style.transform = '';
         track.removeAttribute('aria-valuenow');
     } else {
         const bounded = Math.max(0, Math.min(100, percent));
-        fill.style.width = `${bounded}%`;
+        fill.style.transform = `scaleX(${(bounded / 100).toFixed(4)})`;
         track.setAttribute('aria-valuenow', String(Math.round(bounded)));
     }
     track.setAttribute('aria-valuetext', label);
@@ -589,15 +825,36 @@ function showWarning(message) {
 function showDownloadNotification(filename) {
     window.clearTimeout(downloadNotificationTimeout);
     window.clearTimeout(downloadNotificationHideTimeout);
-    downloadNotification.classList.remove('is-hiding');
+    if (downloadNotificationFrame) {
+        cancelAnimationFrame(downloadNotificationFrame);
+        downloadNotificationFrame = null;
+    }
+
     downloadNotificationMessage.textContent = translations[currentLang].downloadStarted.replace('{filename}', filename);
+    const wasHidden = downloadNotification.hidden;
     downloadNotification.hidden = false;
+    if (wasHidden && !prefersReducedMotion) {
+        void downloadNotification.offsetWidth;
+    }
+
+    const showToast = () => {
+        downloadNotificationFrame = null;
+        downloadNotification.classList.add('is-visible');
+    };
+
+    if (wasHidden && !prefersReducedMotion) {
+        downloadNotificationFrame = requestAnimationFrame(showToast);
+    } else {
+        showToast();
+    }
+
     downloadNotificationTimeout = window.setTimeout(() => {
-        downloadNotification.classList.add('is-hiding');
+        downloadNotification.classList.remove('is-visible');
         downloadNotificationHideTimeout = window.setTimeout(() => {
-            downloadNotification.hidden = true;
-            downloadNotification.classList.remove('is-hiding');
-        }, 180);
+            if (!downloadNotification.classList.contains('is-visible')) {
+                downloadNotification.hidden = true;
+            }
+        }, prefersReducedMotion ? 0 : 180);
     }, 4500);
 }
 
@@ -626,14 +883,14 @@ function showResult(track) {
             if (currentAudio !== previewAudio) return;
             previewAudio.currentTime = 0;
             isPlaying = false;
-            previewProgress.style.width = '0%';
+            previewProgress.style.transform = 'scaleX(0)';
             stopPreviewVisualizer();
             updatePlayIcon(false);
         };
         previewAudio.ontimeupdate = () => {
             if (currentAudio === previewAudio && previewAudio.duration) {
-                const percent = (previewAudio.currentTime / previewAudio.duration) * 100;
-                previewProgress.style.width = `${percent}%`;
+                const ratio = Math.max(0, Math.min(1, previewAudio.currentTime / previewAudio.duration));
+                previewProgress.style.transform = `scaleX(${ratio.toFixed(4)})`;
             }
         };
         coverOverlay.hidden = false;
@@ -707,6 +964,7 @@ function showCollection(collection) {
 }
 
 function refreshDynamicTranslations() {
+    updateFormatUI();
     if (!currentCollection) return;
 
     collectionType.textContent = translations[currentLang][currentCollection.type] || currentCollection.type;
@@ -724,6 +982,7 @@ function safeFilenamePart(value) {
 }
 
 async function downloadCollectionTrack(track, button) {
+    const format = selectedFormat;
     button.disabled = true;
     button.classList.add('is-loading');
     button.innerHTML = '<svg class="spinner" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3" fill="none" stroke-dasharray="30 70" stroke-linecap="round"/></svg>';
@@ -733,7 +992,7 @@ async function downloadCollectionTrack(track, button) {
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: track.spotifyUrl }),
+            body: JSON.stringify({ url: track.spotifyUrl, format }),
         });
 
         if (!response.ok) {
@@ -743,7 +1002,7 @@ async function downloadCollectionTrack(track, button) {
         }
 
         const blob = await response.blob();
-        const filename = `${safeFilenamePart(track.artist)} - ${safeFilenamePart(track.title)}.mp3`;
+        const filename = `${safeFilenamePart(track.artist)} - ${safeFilenamePart(track.title)}.${format}`;
         downloadBlob(blob, filename);
         showDownloadNotification(filename);
     } catch {
@@ -809,11 +1068,14 @@ function setArtistAvatar(avatarUrl, name) {
 }
 
 function hideResult() {
+    closeAllFormatMenus();
     resultSection.hidden = true;
     artistSection.hidden = true;
     collectionSection.hidden = true;
     currentCollection = null;
 }
+
+updateFormatUI();
 
 function formatDuration(ms) {
     const totalSeconds = Math.floor(ms / 1000);

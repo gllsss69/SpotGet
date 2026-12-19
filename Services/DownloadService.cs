@@ -13,10 +13,10 @@ namespace SpotGet.Services;
 public interface IDownloadService
 {
     /// <summary>
-    /// Знаходить трек на YouTube, завантажує його, конвертує в MP3 та додає ID3-теги.
+    /// Знаходить трек на YouTube, завантажує його, конвертує у вибраний формат та додає метадані.
     /// Повертає шлях до тимчасового файлу.
     /// </summary>
-    Task<string> DownloadAndTagTrackAsync(SpotTrackDto track, CancellationToken cancellationToken = default);
+    Task<string> DownloadAndTagTrackAsync(SpotTrackDto track, AudioFormatInfo? format = null, CancellationToken cancellationToken = default);
 }
 
 public class YtDlpDownloadService : IDownloadService
@@ -30,17 +30,18 @@ public class YtDlpDownloadService : IDownloadService
         _logger = logger;
     }
 
-    public async Task<string> DownloadAndTagTrackAsync(SpotTrackDto track, CancellationToken cancellationToken = default)
+    public async Task<string> DownloadAndTagTrackAsync(SpotTrackDto track, AudioFormatInfo? format = null, CancellationToken cancellationToken = default)
     {
+        var outputFormat = format ?? AudioFormatInfo.Mp3;
         var searchQuery = $"{track.Artist} - {track.Title}";
-        _logger.LogInformation("Шукаємо на YouTube через yt-dlp: {Query}", searchQuery);
+        _logger.LogInformation("Шукаємо на YouTube через yt-dlp ({Format}): {Query}", outputFormat.Label, searchQuery);
 
         // Створюємо тимчасову директорію для завантаження
         var tempDir = Path.Combine(Path.GetTempPath(), $"spotget_{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
 
         var outputTemplate = Path.Combine(tempDir, "audio.%(ext)s");
-        var expectedMp3 = Path.Combine(tempDir, "audio.mp3");
+        var expectedOutput = Path.Combine(tempDir, $"audio.{outputFormat.Extension}");
         string? tempCookiesDir = null;
         string? tempCookiesPath = null;
 
@@ -63,8 +64,8 @@ public class YtDlpDownloadService : IDownloadService
 
             async Task<(int ExitCode, string Stdout, string Stderr)> DownloadCandidateAsync(string videoUrl)
             {
-                var candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, cookiesPath: null);
-                _logger.LogInformation("Завантажуємо YouTube-кандидат без cookies: {VideoUrl}", videoUrl);
+                var candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, outputFormat, cookiesPath: null);
+                _logger.LogInformation("Завантажуємо YouTube-кандидат без cookies ({Format}): {VideoUrl}", outputFormat.Label, videoUrl);
 
                 var result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
                 if (result.ExitCode != 0 && IsTransientNetworkError(result.Stderr))
@@ -99,7 +100,7 @@ public class YtDlpDownloadService : IDownloadService
 
                     _logger.LogWarning("YouTube вимагає авторизацію. Повторюємо кандидата з ізольованою копією cookies.");
                     foreach (var file in Directory.GetFiles(tempDir)) File.Delete(file);
-                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, tempCookiesPath);
+                    candidateArgs = BuildYtDlpArgs(videoUrl, outputTemplate, outputFormat, tempCookiesPath);
                     result = await RunProcessAsync("yt-dlp", candidateArgs, timeoutSeconds: 120, cancellationToken);
                 }
 
@@ -151,26 +152,26 @@ public class YtDlpDownloadService : IDownloadService
             }
 
             // Перевіряємо чи файл створився
-            if (!File.Exists(expectedMp3))
+            if (!File.Exists(expectedOutput))
             {
                 // Можливо файл має інше розширення, шукаємо будь-який аудіофайл
                 var files = Directory.GetFiles(tempDir);
                 _logger.LogWarning("Очікуваний файл {Expected} не знайдений. Файли в директорії: {Files}",
-                    expectedMp3, string.Join(", ", files));
+                    expectedOutput, string.Join(", ", files));
 
                 if (files.Length == 0)
                     throw new Exception($"YouTube не повернув аудіофайл для треку \"{track.Artist} - {track.Title}\".");
 
-                expectedMp3 = files[0];
+                expectedOutput = files[0];
             }
 
-            _logger.LogInformation("Аудіо завантажено: {Path}", expectedMp3);
+            _logger.LogInformation("Аудіо завантажено: {Path}", expectedOutput);
 
-            // Додаємо ID3-теги
-            _logger.LogInformation("Додавання ID3-тегів для {Title}", track.Title);
-            await AddTagsAsync(expectedMp3, track, cancellationToken);
+            // Додаємо метадані та обкладинку
+            _logger.LogInformation("Додавання тегів для {Title} ({Format})", track.Title, outputFormat.Label);
+            await AddTagsAsync(expectedOutput, track, outputFormat, cancellationToken);
 
-            return expectedMp3;
+            return expectedOutput;
         }
         catch
         {
@@ -315,14 +316,22 @@ public class YtDlpDownloadService : IDownloadService
     /// <summary>
     /// Аргументи для завантаження вибраного відео.
     /// </summary>
-    private static List<string> BuildYtDlpArgs(string videoUrl, string outputTemplate, string? cookiesPath)
+    private static List<string> BuildYtDlpArgs(string videoUrl, string outputTemplate, AudioFormatInfo format, string? cookiesPath)
     {
         var args = new List<string>
         {
             videoUrl,
             "-x",                          // Витягнути тільки аудіо
-            "--audio-format", "mp3",       // Конвертувати в MP3
-            "--audio-quality", "0",        // Найкраща якість
+            "--audio-format", format.Id,   // Конвертувати у вибраний формат (mp3, flac, wav)
+        };
+
+        if (format.Id == "mp3")
+        {
+            args.AddRange(new[] { "--audio-quality", "0" }); // Найкраща VBR-якість для MP3
+        }
+
+        args.AddRange(new[]
+        {
             "--no-playlist",               // Без плейлистів
             "--js-runtimes", "deno",       // Використовувати Deno для розв'язання EJS/n-sig челенджів
             "--extractor-args", GetYoutubeExtractorArgs(cookiesPath),
@@ -330,7 +339,7 @@ public class YtDlpDownloadService : IDownloadService
             "--socket-timeout", "30",
             "--retries", "3",
             "-o", outputTemplate
-        };
+        });
 
         if (cookiesPath != null)
             args.AddRange(new[] { "--cookies", cookiesPath });
@@ -356,72 +365,80 @@ public class YtDlpDownloadService : IDownloadService
         ? "youtube:player-client=android,mweb,web_safari,web_embedded"
         : "youtube:player-client=mweb,web_safari,web_embedded";
 
-    private async Task AddTagsAsync(string filePath, SpotTrackDto track, CancellationToken cancellationToken)
+    private async Task AddTagsAsync(string filePath, SpotTrackDto track, AudioFormatInfo format, CancellationToken cancellationToken)
     {
-        using var file = TagLib.File.Create(filePath);
-
-        file.Tag.Title = track.Title;
-        file.Tag.Performers = new[] { track.Artist };
-        file.Tag.AlbumArtists = new[] { track.Artist };
-        file.Tag.Track = track.TrackNumber;
-        file.Tag.TrackCount = track.TrackCount;
-        if (!string.IsNullOrWhiteSpace(track.Album))
+        try
         {
-            file.Tag.Album = track.Album;
-        }
+            using var file = TagLib.File.Create(filePath);
 
-        if (!string.IsNullOrEmpty(track.CoverUrl))
-        {
-            try
+            file.Tag.Title = track.Title;
+            file.Tag.Performers = new[] { track.Artist };
+            file.Tag.AlbumArtists = new[] { track.Artist };
+            file.Tag.Track = track.TrackNumber;
+            file.Tag.TrackCount = track.TrackCount;
+            if (!string.IsNullOrWhiteSpace(track.Album))
             {
-                if (!Uri.TryCreate(track.CoverUrl, UriKind.Absolute, out var coverUri) || !IsSpotifyImageUri(coverUri))
-                    throw new InvalidOperationException("URL обкладинки не належить CDN Spotify.");
+                file.Tag.Album = track.Album;
+            }
 
-                using var coverResponse = await _httpClient.GetAsync(coverUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
-                coverResponse.EnsureSuccessStatusCode();
-                const int maxCoverBytes = 15 * 1024 * 1024;
-                if (coverResponse.Content.Headers.ContentLength > maxCoverBytes)
-                    throw new InvalidOperationException("Завелика обкладинка.");
-                await using var coverStream = await coverResponse.Content.ReadAsStreamAsync(cancellationToken);
-                using var coverBuffer = new MemoryStream();
-                var chunk = new byte[81920];
-                int read;
-                while ((read = await coverStream.ReadAsync(chunk, cancellationToken)) > 0)
+            if (!string.IsNullOrEmpty(track.CoverUrl))
+            {
+                try
                 {
-                    if (coverBuffer.Length + read > maxCoverBytes)
+                    if (!Uri.TryCreate(track.CoverUrl, UriKind.Absolute, out var coverUri) || !IsSpotifyImageUri(coverUri))
+                        throw new InvalidOperationException("URL обкладинки не належить CDN Spotify.");
+
+                    using var coverResponse = await _httpClient.GetAsync(coverUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                    coverResponse.EnsureSuccessStatusCode();
+                    const int maxCoverBytes = 15 * 1024 * 1024;
+                    if (coverResponse.Content.Headers.ContentLength > maxCoverBytes)
                         throw new InvalidOperationException("Завелика обкладинка.");
-                    await coverBuffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+                    await using var coverStream = await coverResponse.Content.ReadAsStreamAsync(cancellationToken);
+                    using var coverBuffer = new MemoryStream();
+                    var chunk = new byte[81920];
+                    int read;
+                    while ((read = await coverStream.ReadAsync(chunk, cancellationToken)) > 0)
+                    {
+                        if (coverBuffer.Length + read > maxCoverBytes)
+                            throw new InvalidOperationException("Завелика обкладинка.");
+                        await coverBuffer.WriteAsync(chunk.AsMemory(0, read), cancellationToken);
+                    }
+                    var coverBytes = coverBuffer.ToArray();
+                    var mimeType = GetImageMimeType(coverResponse.Content.Headers.ContentType?.MediaType, coverBytes);
+                    if (mimeType is null)
+                    {
+                        _logger.LogWarning("Обкладинка має непідтримуваний формат: {ContentType}",
+                            coverResponse.Content.Headers.ContentType?.MediaType ?? "unknown");
+                    }
+                    else
+                    {
+                        var picture = new TagLib.Picture(new TagLib.ByteVector(coverBytes))
+                        {
+                            Type = TagLib.PictureType.FrontCover,
+                            Description = "Cover",
+                            MimeType = mimeType
+                        };
+                        file.Tag.Pictures = new TagLib.IPicture[] { picture };
+                    }
                 }
-                var coverBytes = coverBuffer.ToArray();
-                var mimeType = GetImageMimeType(coverResponse.Content.Headers.ContentType?.MediaType, coverBytes);
-                if (mimeType is null)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception ex)
                 {
-                    _logger.LogWarning("Обкладинка має непідтримуваний формат: {ContentType}",
-                        coverResponse.Content.Headers.ContentType?.MediaType ?? "unknown");
-                    file.Save();
-                    return;
+                    _logger.LogWarning(ex, "Не вдалося завантажити обкладинку для тегів");
                 }
-
-                var picture = new TagLib.Picture(new TagLib.ByteVector(coverBytes))
-                {
-                    Type = TagLib.PictureType.FrontCover,
-                    Description = "Cover",
-                    MimeType = mimeType
-                };
-                file.Tag.Pictures = new TagLib.IPicture[] { picture };
             }
-            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (Exception ex)
+            else
             {
-                _logger.LogWarning(ex, "Не вдалося завантажити обкладинку для тегів");
+                _logger.LogWarning("Для треку {Title} немає URL обкладинки", track.Title);
             }
-        }
-        else
-        {
-            _logger.LogWarning("Для треку {Title} немає URL обкладинки", track.Title);
-        }
 
-        file.Save();
+            file.Save();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch (Exception ex) when (ex is TagLib.CorruptFileException or TagLib.UnsupportedFormatException)
+        {
+            _logger.LogWarning(ex, "Не вдалося записати метадані у файл формату {Format} для {Title}", format.Label, track.Title);
+        }
     }
 
     private static bool IsSpotifyImageUri(Uri uri)

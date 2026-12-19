@@ -23,8 +23,11 @@
     --radius-md: 14px;
     --radius-lg: 20px;
     --shadow-glow: 0 0 60px rgba(29, 185, 84, 0.15);
-    --transition-fast: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-smooth: 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-fast: 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+    --transition-smooth: 0.4s cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+    --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
     --font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
@@ -72,13 +75,14 @@ body::after {
     opacity: 0;
     overflow: hidden;
     pointer-events: none;
-    mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.75) 42%, transparent 100%);
-    transition: opacity 500ms ease;
+    mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.78) 44%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to top, #000 0%, rgb(0 0 0 / 0.78) 44%, transparent 100%);
+    transition: opacity 650ms var(--ease-out);
 }
 
 .audio-preview-playing .audio-visualizer {
-    opacity: 0.5;
-    filter: drop-shadow(0 0 14px rgb(29 185 84 / 0.34));
+    opacity: 0.52;
+    transition: opacity 320ms var(--ease-out);
 }
 
 .audio-visualizer__bar {
@@ -86,11 +90,10 @@ body::after {
     max-width: 10px;
     height: 100%;
     border-radius: 999px 999px 0 0;
-    background: linear-gradient(to top, rgb(29 185 84 / 0.05), rgb(45 205 114 / 0.42));
-    box-shadow: 0 0 10px rgb(29 185 84 / 0.2);
-    transform: scaleY(var(--audio-level, 0.025));
+    background: linear-gradient(to top, rgb(29 185 84 / 0.05), rgb(45 205 114 / 0.48));
+    box-shadow: 0 0 12px rgb(29 185 84 / 0.22);
+    transform: scaleY(0.025);
     transform-origin: bottom;
-    transition: none;
     will-change: transform;
 }
 
@@ -127,14 +130,80 @@ body::after {
     to { transform: translate3d(1.5%, 1%, 0) scale(1.04); }
 }
 
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+@keyframes hero-rise {
+    from {
+        opacity: 0;
+        transform: translateY(var(--enter-y, 12px)) scale(var(--enter-scale, 1));
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes card-enter {
+    from {
+        opacity: 0;
+        transform: translateY(16px) scale(0.988);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+@keyframes card-enter-support {
+    from {
+        opacity: 0;
+        transform: translateY(12px) scale(0.992);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
+    html {
+        scroll-behavior: auto;
+    }
+
     .bg-glow,
     body::after,
-    .audio-visualizer,
     .audio-visualizer__bar,
     .scroll-reveal {
         animation: none;
         transition: none;
+    }
+
+    .logo h1,
+    .subtitle,
+    .input-wrapper,
+    .submit-btn,
+    .footer,
+    .error-card,
+    .collection-card,
+    .result-card,
+    .artist-card {
+        animation: fade-in 180ms ease backwards;
+        animation-delay: 0ms;
+    }
+
+    .audio-visualizer {
+        transition: opacity 220ms ease;
     }
 
     .audio-visualizer__bar { will-change: auto; }
@@ -145,8 +214,8 @@ body::after {
     position: relative;
     z-index: 1;
     width: 100%;
-    max-width: 640px;
-    padding: 12vh 1.25rem 2rem;
+    max-width: 700px;
+    padding: max(5.5rem, 12vh) 1.25rem 2rem;
     flex: 1;
 }
 
@@ -164,6 +233,7 @@ body::after {
 }
 
 .logo h1 {
+    --enter-y: 16px;
     font-size: 2rem;
     font-weight: 700;
     background: linear-gradient(135deg, var(--spotify-green), var(--spotify-green-light));
@@ -171,12 +241,15 @@ body::after {
     background-clip: text;
     -webkit-text-fill-color: transparent;
     letter-spacing: -0.02em;
+    animation: hero-rise 520ms var(--ease-out-soft) 0ms backwards;
 }
 
 .subtitle {
+    --enter-y: 10px;
     color: var(--text-secondary);
     font-size: 0.95rem;
     font-weight: 400;
+    animation: hero-rise 460ms var(--ease-out-soft) 75ms backwards;
 }
 
 /* Search Bar */
@@ -191,6 +264,7 @@ body::after {
 }
 
 .input-wrapper {
+    --enter-y: 12px;
     display: flex;
     align-items: center;
     gap: 0.5rem;
@@ -199,6 +273,7 @@ body::after {
     border-radius: var(--radius-md);
     padding: 0.5rem 0.75rem;
     transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+    animation: hero-rise 460ms var(--ease-out-soft) 135ms backwards;
 }
 
 .input-wrapper:focus-within {
@@ -238,16 +313,24 @@ body::after {
     font-family: var(--font-family);
     font-size: 0.8rem;
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: background-color 160ms ease, color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-out);
     white-space: nowrap;
 }
 
-.paste-btn:hover {
-    background: rgba(255, 255, 255, 0.1);
-    color: var(--text-primary);
+@media (hover: hover) and (pointer: fine) {
+    .paste-btn:hover {
+        background: rgba(255, 255, 255, 0.1);
+        color: var(--text-primary);
+    }
+}
+
+.paste-btn:active {
+    transform: scale(0.96);
 }
 
 .submit-btn {
+    --enter-y: 10px;
+    --enter-scale: 0.985;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -262,9 +345,10 @@ body::after {
     font-size: 1rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: transform 160ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 160ms ease;
     position: relative;
     overflow: hidden;
+    animation: hero-rise 440ms var(--ease-out-soft) 180ms backwards;
 }
 
 .submit-btn::before {
@@ -273,20 +357,22 @@ body::after {
     inset: 0;
     background: linear-gradient(135deg, rgba(255, 255, 255, 0.15), transparent);
     opacity: 0;
-    transition: opacity var(--transition-fast);
+    transition: opacity 160ms ease;
 }
 
-.submit-btn:hover::before {
-    opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+    .submit-btn:hover::before {
+        opacity: 1;
+    }
+
+    .submit-btn:hover:not(:disabled) {
+        transform: translateY(-1px);
+        box-shadow: 0 8px 24px rgba(29, 185, 84, 0.35);
+    }
 }
 
-.submit-btn:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 8px 24px rgba(29, 185, 84, 0.35);
-}
-
-.submit-btn:active {
-    transform: translateY(0);
+.submit-btn:active:not(:disabled) {
+    transform: scale(0.985);
 }
 
 .submit-btn:disabled {
@@ -317,8 +403,8 @@ body::after {
     border-radius: var(--radius-md);
     color: #fca5a5;
     font-size: 0.9rem;
-    margin-bottom: 2rem;
-    animation: slide-in 0.35s var(--transition-smooth) backwards;
+    margin-bottom: 1.25rem;
+    animation: card-enter-support 300ms var(--ease-out-soft) backwards;
 }
 
 .error-card svg {
@@ -338,7 +424,7 @@ body::after {
 
 .download-notification {
     position: fixed;
-    z-index: 20;
+    z-index: 120;
     right: max(1.25rem, env(safe-area-inset-right));
     bottom: max(1.25rem, env(safe-area-inset-bottom));
     display: flex;
@@ -350,13 +436,21 @@ body::after {
     background: rgba(15, 35, 25, 0.96);
     border: 1px solid rgba(34, 197, 94, 0.4);
     border-radius: var(--radius-md);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.38);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
     font-size: 0.9rem;
-    animation: notification-in 0.2s var(--transition-smooth) both;
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+    pointer-events: none;
+    transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out);
 }
 
-.download-notification.is-hiding {
-    animation: notification-out 0.18s ease-in both;
+.download-notification.is-visible {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    transition: opacity 280ms var(--ease-out-soft), transform 280ms var(--ease-out-soft);
 }
 
 .download-notification svg {
@@ -368,40 +462,18 @@ body::after {
     display: none;
 }
 
-@keyframes notification-in {
-    from {
-        opacity: 0;
-        translate: 0 8px;
-    }
-
-    to {
-        opacity: 1;
-        translate: 0 0;
-    }
-}
-
-@keyframes notification-out {
-    from {
-        opacity: 1;
-        translate: 0 0;
-    }
-
-    to {
-        opacity: 0;
-        translate: 0 8px;
-    }
-}
-
 /* Album and playlist results */
 .collection-card {
     position: relative;
     z-index: 1;
     padding: 1.25rem;
-    margin-bottom: 1rem;
     background: var(--bg-card);
     border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
-    animation: slide-in 0.35s var(--transition-smooth) backwards;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    animation: card-enter 420ms var(--ease-out-soft) backwards;
+    transition: background-color 180ms ease;
 }
 
 .collection-card[hidden] {
@@ -509,7 +581,8 @@ body::after {
 }
 
 .collection-track-number {
-    flex: 0 0 1.5rem;
+    flex: 0 0 auto;
+    min-width: 1.9rem;
     color: var(--text-muted);
     text-align: right;
     font-variant-numeric: tabular-nums;
@@ -560,13 +633,19 @@ body::after {
     background: rgba(29, 185, 84, 0.08);
     color: var(--spotify-green-light);
     cursor: pointer;
-    transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+    transition: background-color 160ms ease, border-color 160ms ease, transform 140ms var(--ease-out);
 }
 
-.collection-track-download:hover:not(:disabled) {
-    transform: translateY(-1px);
-    border-color: var(--spotify-green);
-    background: rgba(29, 185, 84, 0.2);
+@media (hover: hover) and (pointer: fine) {
+    .collection-track-download:hover:not(:disabled) {
+        transform: translateY(-1px);
+        border-color: var(--spotify-green);
+        background: rgba(29, 185, 84, 0.2);
+    }
+}
+
+.collection-track-download:active:not(:disabled) {
+    transform: scale(0.92);
 }
 
 .collection-track-download:disabled {
@@ -578,6 +657,11 @@ body::after {
     cursor: wait;
 }
 
+.collection-card.is-format-menu-open,
+.result-card.is-format-menu-open {
+    z-index: 15;
+}
+
 .collection-actions {
     display: flex;
     align-items: center;
@@ -587,6 +671,16 @@ body::after {
 .collection-open-link {
     min-height: 44px;
     white-space: nowrap;
+}
+
+.collection-format-dropdown {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.collection-split-btn {
+    width: 100%;
+    min-height: 44px;
 }
 
 .collection-download-btn {
@@ -605,6 +699,8 @@ body::after {
 
 /* Result Card */
 .result-card {
+    position: relative;
+    z-index: 1;
     display: flex;
     gap: 1.5rem;
     background: var(--bg-card);
@@ -612,27 +708,20 @@ body::after {
     border-radius: var(--radius-lg);
     padding: 1.5rem;
     backdrop-filter: blur(12px);
-    animation: slide-in 0.5s var(--transition-smooth) backwards;
-    transition: background var(--transition-fast);
+    -webkit-backdrop-filter: blur(12px);
+    animation: card-enter 420ms var(--ease-out-soft) backwards;
+    transition: background-color 180ms ease;
 }
 
 .result-card[hidden] {
     display: none;
 }
 
-.result-card:hover {
-    background: var(--bg-card-hover);
-}
-
-@keyframes slide-in {
-    from {
-        opacity: 0;
-        translate: 0 12px;
-    }
-
-    to {
-        opacity: 1;
-        translate: 0 0;
+@media (hover: hover) and (pointer: fine) {
+    .result-card:hover,
+    .collection-card:hover,
+    .artist-card:hover {
+        background: var(--bg-card-hover);
     }
 }
 
@@ -661,7 +750,7 @@ body::after {
     width: 28px;
     height: 28px;
     border-radius: var(--radius-sm);
-    background: rgba(18, 18, 18, 0.7);
+    background: rgba(18, 18, 18, 0.72);
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -671,12 +760,13 @@ body::after {
     justify-content: center;
     cursor: pointer;
     opacity: 0;
-    transform: scale(0.85);
-    transition: all 0.25s;
+    transform: scale(0.92);
+    transition: opacity 180ms var(--ease-out), transform 160ms var(--ease-out), background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 180ms ease;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
 }
 
-.result-cover:hover .download-cover-btn {
+.result-cover:hover .download-cover-btn,
+.result-cover:focus-within .download-cover-btn {
     opacity: 1;
     transform: scale(1);
 }
@@ -688,28 +778,38 @@ body::after {
     }
 }
 
-.download-cover-btn:hover {
-    background: var(--spotify-green);
-    border-color: var(--spotify-green-light);
-    color: #000000;
-    transform: translateY(-1px);
-    box-shadow: 0 4px 14px rgba(29, 185, 84, 0.5);
+@media (hover: hover) and (pointer: fine) {
+    .download-cover-btn:hover:not(:disabled) {
+        background: var(--spotify-green);
+        border-color: var(--spotify-green-light);
+        color: #000000;
+        transform: translateY(-1px) scale(1);
+        box-shadow: 0 4px 14px rgba(29, 185, 84, 0.5);
+    }
 }
 
-.download-cover-btn:active {
-    transform: translateY(0);
+.download-cover-btn:active:not(:disabled) {
+    transform: scale(0.92);
+}
+
+.download-cover-btn:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: 2px;
 }
 
 .preview-progress {
     position: absolute;
     bottom: 0;
     left: 0;
+    width: 100%;
     height: 4px;
     background: var(--spotify-green-light);
-    width: 0%;
-    transition: width 0.1s linear;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 140ms linear, opacity 220ms var(--ease-out);
     z-index: 2;
     opacity: 0;
+    pointer-events: none;
 }
 
 .result-cover.playing .preview-progress {
@@ -724,7 +824,7 @@ body::after {
     justify-content: center;
     background: rgba(0, 0, 0, 0.45);
     opacity: 0;
-    transition: opacity var(--transition-fast);
+    transition: opacity 180ms var(--ease-out);
     cursor: pointer;
 }
 
@@ -732,12 +832,14 @@ body::after {
     display: none !important;
 }
 
-.result-cover:hover .cover-overlay {
+.result-cover:hover .cover-overlay,
+.result-cover.playing .cover-overlay {
     opacity: 1;
 }
 
 .result-info {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     justify-content: center;
     gap: 0.4rem;
@@ -801,19 +903,257 @@ body::after {
 /* Actions Row */
 .actions-row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 1.25rem;
+    gap: 0.75rem 1.1rem;
     margin-top: 1rem;
 }
 
-.actions-row .download-mp3-btn {
-    flex: 0 0 16rem;
-    width: 16rem;
+.track-format-dropdown {
+    flex: 1 1 13.75rem;
+    max-width: 15.75rem;
+    min-width: 13.5rem;
+}
+
+.track-split-btn {
+    width: 100%;
+    min-height: 40px;
 }
 
 .actions-row .spotify-link {
     flex: 0 0 auto;
     white-space: nowrap;
+}
+
+.format-dropdown {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+}
+
+.download-split-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: stretch;
+    border-radius: var(--radius-sm);
+    background: linear-gradient(135deg, var(--spotify-green), var(--spotify-green-light));
+    transition: transform 160ms var(--ease-out), box-shadow 180ms var(--ease-out), opacity 160ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .download-split-btn:hover:not(:has(button:disabled)) {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(29, 185, 84, 0.3);
+    }
+}
+
+.download-split-btn:active:not(:has(button:disabled)) {
+    transform: scale(0.98);
+}
+
+.download-split-btn:has(button:disabled) {
+    opacity: 0.65;
+    box-shadow: none;
+}
+
+.download-split-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-inline: 0.9rem;
+    border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+    background: transparent;
+}
+
+.download-split-main .dl-text,
+.download-split-main .collection-dl-text {
+    white-space: nowrap;
+}
+
+.download-split-main:disabled .dl-icon {
+    display: none;
+}
+
+.download-split-main:hover,
+.download-split-main:active {
+    transform: none;
+    box-shadow: none;
+}
+
+.download-split-main:disabled {
+    opacity: 1;
+}
+
+.download-split-toggle {
+    flex: 0 0 2.35rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-left: 1px solid rgba(0, 0, 0, 0.16);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: transparent;
+    color: #000;
+    cursor: pointer;
+    transition: background-color 150ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .download-split-toggle:hover:not(:disabled) {
+        background-color: rgba(0, 0, 0, 0.08);
+    }
+}
+
+.download-split-toggle:active:not(:disabled) {
+    background-color: rgba(0, 0, 0, 0.14);
+}
+
+.download-split-toggle:disabled {
+    cursor: not-allowed;
+}
+
+.download-split-main:focus-visible,
+.download-split-toggle:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+    z-index: 2;
+}
+
+.format-chevron {
+    transition: transform 180ms var(--ease-out);
+}
+
+.download-split-toggle[aria-expanded="true"] .format-chevron {
+    transform: rotate(180deg);
+}
+
+.format-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 30;
+    min-width: 13.75rem;
+    max-width: calc(100vw - 2rem);
+    padding: 0.35rem;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: var(--radius-md);
+    background: rgba(18, 18, 24, 0.96);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+    text-align: left;
+    transform-origin: top right;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.965);
+    pointer-events: none;
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out);
+}
+
+.format-menu.is-open {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+    transition: opacity 220ms var(--ease-out-soft), transform 220ms var(--ease-out-soft);
+}
+
+.format-menu[hidden] {
+    display: none;
+}
+
+.format-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    width: 100%;
+    padding: 0.55rem 0.65rem;
+    border: none;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-primary);
+    font-family: var(--font-family);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .format-option:hover {
+        background-color: rgba(255, 255, 255, 0.08);
+    }
+}
+
+.format-option:active {
+    transform: scale(0.98);
+}
+
+.format-option:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: -2px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+
+.format-option-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    min-width: 0;
+}
+
+.format-option-name {
+    font-size: 0.88rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+}
+
+.format-option-desc {
+    font-size: 0.73rem;
+    color: var(--text-secondary);
+}
+
+.format-check {
+    flex: 0 0 auto;
+    color: var(--spotify-green-light);
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.format-option[aria-checked="true"] .format-option-name {
+    color: var(--spotify-green-light);
+}
+
+.format-option[aria-checked="true"] .format-check {
+    opacity: 1;
+    transform: scale(1);
+}
+
+.format-menu-note {
+    margin: 0.3rem 0.25rem 0.15rem;
+    padding: 0.45rem 0.4rem 0.1rem;
+    border-top: 1px solid var(--border-subtle);
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    line-height: 1.35;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .download-split-btn,
+    .download-split-toggle,
+    .format-chevron,
+    .format-menu,
+    .format-option,
+    .format-check {
+        transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
+    }
+
+    .format-menu {
+        transform: none;
+    }
+
+    .format-menu.is-open {
+        transform: none;
+    }
 }
 
 .download-mp3-btn {
@@ -830,7 +1170,11 @@ body::after {
     font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
-    transition: all var(--transition-fast);
+    transition: transform 160ms var(--ease-out), box-shadow 180ms var(--ease-out);
+}
+
+.download-split-btn .download-mp3-btn {
+    background: transparent;
 }
 
 .download-mp3-btn:hover {
@@ -842,6 +1186,12 @@ body::after {
     transform: translateY(0);
 }
 
+.download-split-btn .download-mp3-btn:hover,
+.download-split-btn .download-mp3-btn:active {
+    transform: none;
+    box-shadow: none;
+}
+
 .download-mp3-btn:disabled {
     opacity: 0.6;
     cursor: not-allowed;
@@ -849,14 +1199,19 @@ body::after {
     box-shadow: none;
 }
 
+.download-split-btn .download-mp3-btn:disabled {
+    opacity: 1;
+}
+
 .dl-loader,
 .collection-dl-loader {
     display: flex;
+    flex: 1 1 auto;
     flex-direction: column;
     align-items: stretch;
-    gap: 0.35rem;
-    width: min(13rem, 55vw);
-    min-width: 5rem;
+    gap: 0.3rem;
+    width: 100%;
+    min-width: 0;
 }
 
 .dl-loader[hidden],
@@ -868,6 +1223,7 @@ body::after {
 .collection-dl-progress {
     font-size: 0.72rem;
     line-height: 1.2;
+    font-variant-numeric: tabular-nums;
 }
 
 .download-progress-track {
@@ -881,16 +1237,19 @@ body::after {
 
 .download-progress-fill {
     display: block;
-    width: 0;
+    width: 100%;
     height: 100%;
     border-radius: inherit;
     background: currentColor;
-    transition: width 160ms ease;
+    transform: scaleX(0);
+    transform-origin: left center;
+    transition: transform 160ms var(--ease-out);
 }
 
 .download-progress-track.is-indeterminate .download-progress-fill {
     width: 38%;
-    animation: download-progress-indeterminate 1.2s ease-in-out infinite;
+    transform: none;
+    animation: download-progress-indeterminate 1.2s var(--ease-in-out) infinite;
 }
 
 @keyframes download-progress-indeterminate {
@@ -905,11 +1264,14 @@ body::after {
     align-items: center;
     gap: 1.25rem;
     padding: 1.25rem 1.5rem;
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
+    background: var(--bg-card);
+    border: 1px solid var(--border-subtle);
     border-radius: var(--radius-lg);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
     margin-top: 1rem;
-    animation: slide-in 0.35s var(--transition-smooth) backwards;
+    animation: card-enter-support 380ms var(--ease-out-soft) 75ms backwards;
+    transition: background-color 180ms ease;
 }
 
 .artist-card[hidden] {
@@ -988,8 +1350,8 @@ body::after {
 
 .scroll-reveal {
     opacity: 0;
-    transform: translateY(22px);
-    transition: opacity 650ms ease var(--reveal-delay, 0ms), transform 650ms cubic-bezier(0.2, 0.7, 0.2, 1) var(--reveal-delay, 0ms);
+    transform: translateY(18px);
+    transition: opacity 600ms var(--ease-out-soft) var(--reveal-delay, 0ms), transform 600ms var(--ease-out-soft) var(--reveal-delay, 0ms);
 }
 
 .scroll-reveal.is-visible {
@@ -1059,6 +1421,7 @@ body::after {
     color: var(--text-muted);
     font-size: 0.8rem;
     z-index: 1;
+    animation: fade-in 480ms var(--ease-out-soft) 280ms backwards;
 }
 
 /* Responsive */
@@ -1088,8 +1451,9 @@ body::after {
         gap: 0.75rem;
     }
 
-    .actions-row .download-mp3-btn {
+    .actions-row .track-format-dropdown {
         flex: 0 1 16rem;
+        max-width: 16rem;
         width: min(16rem, 100%);
     }
 
@@ -1106,6 +1470,8 @@ body::after {
         align-items: stretch;
     }
 
+    .collection-format-dropdown,
+    .collection-split-btn,
     .collection-download-btn {
         width: 100%;
     }

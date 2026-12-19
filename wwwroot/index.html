@@ -5,12 +5,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description"
-        content="Look up Spotify track, album, and playlist details, then find matching MP3 audio with SpotGet." />
+        content="Look up Spotify track, album, and playlist details, then download matching audio as MP3, FLAC, or WAV with SpotGet." />
     <title>SpotGet</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <link rel="stylesheet" href="style.css?v=25" />
+    <link rel="stylesheet" href="style.css?v=28" />
     <style>
         .top-right-actions {
             position: fixed;
@@ -28,6 +28,7 @@
             border-bottom: 1px solid rgba(255, 255, 255, 0.08);
             backdrop-filter: blur(14px);
             -webkit-backdrop-filter: blur(14px);
+            animation: fade-in 420ms var(--ease-out-soft) 0ms backwards;
         }
 
         .topbar-brand {
@@ -42,7 +43,7 @@
             text-decoration: none;
             opacity: 0;
             transform: translateY(-6px);
-            transition: opacity 0.28s ease, transform 0.2s ease, filter 0.2s ease, text-shadow 0.2s ease;
+            transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out), color 180ms ease;
             pointer-events: none;
         }
 
@@ -52,15 +53,15 @@
             pointer-events: auto;
         }
 
-        .topbar-brand:hover {
-            transform: translateY(-1px);
-            filter: brightness(1.2);
-            text-shadow: 0 0 14px rgba(30, 215, 96, 0.55);
+        @media (hover: hover) and (pointer: fine) {
+            .topbar-brand:hover {
+                transform: translateY(-1px);
+                color: #4bf284;
+            }
         }
 
         .topbar-brand:active {
-            transform: translateY(0) scale(0.98);
-            filter: brightness(1.35);
+            transform: translateY(0) scale(0.97);
         }
 
         .topbar-brand:focus-visible {
@@ -69,21 +70,21 @@
             border-radius: 6px;
         }
 
-        @media (prefers-reduced-motion: reduce) {
-            .topbar-brand {
-                transition: none;
-            }
-        }
-
         .github-link {
             color: rgba(255, 255, 255, 0.6);
-            transition: color 0.2s ease, transform 0.2s ease;
+            transition: color 180ms ease, transform 160ms var(--ease-out);
             display: flex;
         }
 
-        .github-link:hover {
-            color: white;
-            transform: scale(1.1);
+        @media (hover: hover) and (pointer: fine) {
+            .github-link:hover {
+                color: white;
+                transform: scale(1.08);
+            }
+        }
+
+        .github-link:active {
+            transform: scale(0.94);
         }
 
         .lang-selector {
@@ -102,11 +103,17 @@
             font-size: 14px;
             font-weight: 600;
             cursor: pointer;
-            transition: all 0.2s ease;
+            transition: color 180ms ease, background-color 180ms var(--ease-out), box-shadow 180ms var(--ease-out), transform 140ms var(--ease-out);
         }
 
-        .lang-pill:hover {
-            color: white;
+        @media (hover: hover) and (pointer: fine) {
+            .lang-pill:hover {
+                color: white;
+            }
+        }
+
+        .lang-pill:active {
+            transform: scale(0.95);
         }
 
         .lang-pill.active {
@@ -127,13 +134,15 @@
             border-radius: 16px;
             background: rgba(255, 255, 255, 0.06);
             border: 1px solid rgba(255, 255, 255, 0.08);
-            transition: all 0.3s ease;
+            transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
             cursor: default;
         }
 
-        .visitor-badge:hover {
-            background: rgba(255, 255, 255, 0.1);
-            color: rgba(255, 255, 255, 0.8);
+        @media (hover: hover) and (pointer: fine) {
+            .visitor-badge:hover {
+                background: rgba(255, 255, 255, 0.1);
+                color: rgba(255, 255, 255, 0.8);
+            }
         }
 
         .visitor-count {
@@ -143,18 +152,33 @@
         }
 
         .visitor-count.animate {
-            animation: countPop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+            animation: countPop 260ms var(--ease-out) backwards;
         }
 
         @keyframes countPop {
-            0% {
-                transform: scale(0.5);
+            from {
+                transform: scale(0.88);
                 opacity: 0;
             }
 
-            100% {
+            to {
                 transform: scale(1);
                 opacity: 1;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .top-right-actions {
+                animation: fade-in 180ms ease backwards;
+            }
+
+            .topbar-brand {
+                transform: none;
+                transition: opacity 180ms ease;
+            }
+
+            .visitor-count.animate {
+                animation: none;
             }
         }
     </style>
@@ -249,16 +273,65 @@
             </div>
             <ol id="collectionTrackList" class="collection-track-list"></ol>
             <div class="collection-actions">
-                <button id="downloadCollectionBtn" class="download-mp3-btn collection-download-btn">
-                    <span class="collection-dl-text" data-i18n="downloadCollection">Download ZIP</span>
-                    <span class="collection-dl-loader" hidden>
-                        <span class="collection-dl-progress" aria-live="polite"></span>
-                        <span class="download-progress-track" role="progressbar" aria-label="Download progress"
-                            aria-valuemin="0" aria-valuemax="100" aria-valuetext="Preparing download">
-                            <span class="download-progress-fill"></span>
-                        </span>
-                    </span>
-                </button>
+                <div class="format-dropdown collection-format-dropdown" data-format-dropdown>
+                    <div class="download-split-btn collection-split-btn">
+                        <button id="downloadCollectionBtn" type="button" class="download-mp3-btn download-split-main collection-download-btn">
+                            <span class="collection-dl-text" data-i18n="downloadCollection">Download ZIP</span>
+                            <span class="collection-dl-loader" hidden>
+                                <span class="collection-dl-progress" aria-live="polite"></span>
+                                <span class="download-progress-track" role="progressbar" aria-label="Download progress"
+                                    aria-valuemin="0" aria-valuemax="100" aria-valuetext="Preparing download">
+                                    <span class="download-progress-fill"></span>
+                                </span>
+                            </span>
+                        </button>
+                        <button id="collectionFormatBtn" type="button" class="download-split-toggle"
+                            aria-haspopup="menu" aria-expanded="false" aria-controls="collectionFormatMenu"
+                            data-i18n-title="chooseFormat" title="Choose format">
+                            <svg class="format-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9" />
+                            </svg>
+                        </button>
+                    </div>
+                    <div id="collectionFormatMenu" class="format-menu" role="menu" aria-labelledby="collectionFormatBtn" hidden>
+                        <button type="button" class="format-option" role="menuitemradio" aria-checked="true" data-format="mp3">
+                            <span class="format-option-copy">
+                                <span class="format-option-name">MP3</span>
+                                <span class="format-option-desc" data-i18n="formatMp3Desc">Compact size · V0</span>
+                            </span>
+                            <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                        </button>
+                        <button type="button" class="format-option" role="menuitemradio" aria-checked="false" data-format="flac">
+                            <span class="format-option-copy">
+                                <span class="format-option-name">FLAC</span>
+                                <span class="format-option-desc" data-i18n="formatFlacDesc">Lossless container</span>
+                            </span>
+                            <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                        </button>
+                        <button type="button" class="format-option" role="menuitemradio" aria-checked="false" data-format="wav">
+                            <span class="format-option-copy">
+                                <span class="format-option-name">WAV</span>
+                                <span class="format-option-desc" data-i18n="formatWavDesc">Uncompressed PCM</span>
+                            </span>
+                            <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                aria-hidden="true">
+                                <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                        </button>
+                        <p class="format-menu-note" data-i18n="formatSourceNote">Transcoded from YouTube audio</p>
+                    </div>
+                </div>
                 <a id="collectionSpotifyLink" class="spotify-link collection-open-link" href="#" target="_blank"
                     rel="noopener">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -315,22 +388,71 @@
                     <span class="meta-badge" id="trackDuration"></span>
                 </div>
                 <div class="actions-row">
-                    <button id="downloadBtn" class="download-mp3-btn">
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            stroke-width="2" stroke-linecap="round">
-                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                            <polyline points="7 10 12 15 17 10" />
-                            <line x1="12" y1="15" x2="12" y2="3" />
-                        </svg>
-                        <span class="dl-text" data-i18n="downloadMp3">Download MP3</span>
-                        <span class="dl-loader" hidden>
-                            <span class="download-progress-label" aria-live="polite"></span>
-                            <span class="download-progress-track" role="progressbar" aria-label="Download progress"
-                                aria-valuemin="0" aria-valuemax="100" aria-valuetext="Preparing download">
-                                <span class="download-progress-fill"></span>
-                            </span>
-                        </span>
-                    </button>
+                    <div class="format-dropdown track-format-dropdown" data-format-dropdown>
+                        <div class="download-split-btn track-split-btn">
+                            <button id="downloadBtn" type="button" class="download-mp3-btn download-split-main">
+                                <svg class="dl-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                    stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                    <polyline points="7 10 12 15 17 10" />
+                                    <line x1="12" y1="15" x2="12" y2="3" />
+                                </svg>
+                                <span class="dl-text" data-i18n="downloadMp3">Download MP3</span>
+                                <span class="dl-loader" hidden>
+                                    <span class="download-progress-label" aria-live="polite"></span>
+                                    <span class="download-progress-track" role="progressbar" aria-label="Download progress"
+                                        aria-valuemin="0" aria-valuemax="100" aria-valuetext="Preparing download">
+                                        <span class="download-progress-fill"></span>
+                                    </span>
+                                </span>
+                            </button>
+                            <button id="downloadFormatBtn" type="button" class="download-split-toggle"
+                                aria-haspopup="menu" aria-expanded="false" aria-controls="downloadFormatMenu"
+                                data-i18n-title="chooseFormat" title="Choose format">
+                                <svg class="format-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"
+                                    aria-hidden="true">
+                                    <polyline points="6 9 12 15 18 9" />
+                                </svg>
+                            </button>
+                        </div>
+                        <div id="downloadFormatMenu" class="format-menu" role="menu" aria-labelledby="downloadFormatBtn" hidden>
+                            <button type="button" class="format-option" role="menuitemradio" aria-checked="true" data-format="mp3">
+                                <span class="format-option-copy">
+                                    <span class="format-option-name">MP3</span>
+                                    <span class="format-option-desc" data-i18n="formatMp3Desc">Compact size · V0</span>
+                                </span>
+                                <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                    aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                            </button>
+                            <button type="button" class="format-option" role="menuitemradio" aria-checked="false" data-format="flac">
+                                <span class="format-option-copy">
+                                    <span class="format-option-name">FLAC</span>
+                                    <span class="format-option-desc" data-i18n="formatFlacDesc">Lossless container</span>
+                                </span>
+                                <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                    aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                            </button>
+                            <button type="button" class="format-option" role="menuitemradio" aria-checked="false" data-format="wav">
+                                <span class="format-option-copy">
+                                    <span class="format-option-name">WAV</span>
+                                    <span class="format-option-desc" data-i18n="formatWavDesc">Uncompressed PCM</span>
+                                </span>
+                                <svg class="format-check" width="16" height="16" viewBox="0 0 24 24" fill="none"
+                                    stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"
+                                    aria-hidden="true">
+                                    <polyline points="20 6 9 17 4 12" />
+                                </svg>
+                            </button>
+                            <p class="format-menu-note" data-i18n="formatSourceNote">Transcoded from YouTube audio</p>
+                        </div>
+                    </div>
                     <a id="trackLink" class="spotify-link" href="#" target="_blank" rel="noopener">
                         <span data-i18n="openInSpotify">Open in Spotify</span>
                     </a>
@@ -408,8 +530,8 @@
         <p><span data-i18n="footer">SpotGet &copy; 2026 &mdash; made with ❤️</span></p>
     </footer>
 
-    <script src="i18n.js?v=15"></script>
-    <script src="app.js?v=28"></script>
+    <script src="i18n.js?v=16"></script>
+    <script src="app.js?v=31"></script>
 </body>
 
 </html>

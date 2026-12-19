@@ -36,8 +36,9 @@ public sealed class CollectionDownloadJobService : BackgroundService
         _logger = logger;
     }
 
-    public Guid Enqueue(string url, string clientKey)
+    public Guid Enqueue(string url, string clientKey, AudioFormatInfo? format = null)
     {
+        var outputFormat = format ?? AudioFormatInfo.Mp3;
         PruneExpiredJobs();
         lock (_clientQuotaLock)
         {
@@ -47,7 +48,7 @@ public sealed class CollectionDownloadJobService : BackgroundService
             _activeJobsByClient[clientKey] = activeJobs + 1;
         }
 
-        var job = new DownloadJob(Guid.NewGuid(), url, clientKey);
+        var job = new DownloadJob(Guid.NewGuid(), url, clientKey, outputFormat);
         _jobs[job.Id] = job;
         if (!_queue.Writer.TryWrite(job))
         {
@@ -190,9 +191,9 @@ public sealed class CollectionDownloadJobService : BackgroundService
                             track.CoverUrl = collection.CoverUrl;
                         }
                     }
-                    return await downloader.DownloadAndTagTrackAsync(track, cancellationToken);
+                    return await downloader.DownloadAndTagTrackAsync(track, job.Format, cancellationToken);
                 }, jobToken);
-                var retainedPath = Path.Combine(tempDirectory, $"track_{index:D4}.mp3");
+                var retainedPath = Path.Combine(tempDirectory, $"track_{index:D4}.{job.Format.Extension}");
                 File.Move(trackPath, retainedPath, overwrite: true);
                 try
                 {
@@ -236,7 +237,7 @@ public sealed class CollectionDownloadJobService : BackgroundService
 
                 try
                 {
-                    var entry = archive.CreateEntry($"{i + 1:00} - {SafeFilePart(track.Title)}.mp3", CompressionLevel.Fastest);
+                    var entry = archive.CreateEntry($"{i + 1:00} - {SafeFilePart(track.Title)}.{job.Format.Extension}", CompressionLevel.Fastest);
                     await using var source = File.OpenRead(trackPath);
                     await using var destination = entry.Open();
                     await source.CopyToAsync(destination, jobToken);
@@ -269,7 +270,10 @@ public sealed class CollectionDownloadJobService : BackgroundService
             }
         }
 
-        job.Complete(zipPath, $"{SafeFilePart(collection.Title)}.zip", skippedTracks.Count, tempDirectory);
+        var zipBaseName = job.Format.Id == "mp3"
+            ? SafeFilePart(collection.Title)
+            : $"{SafeFilePart(collection.Title)} ({job.Format.Label})";
+        job.Complete(zipPath, $"{zipBaseName}.zip", skippedTracks.Count, tempDirectory);
     }
 
     private static void EnsureSufficientDiskSpace(string directory)
@@ -299,12 +303,13 @@ public sealed class CollectionDownloadJobService : BackgroundService
         return string.IsNullOrWhiteSpace(safe) ? "Spotify collection" : safe[..Math.Min(safe.Length, 100)];
     }
 
-    private sealed class DownloadJob(Guid id, string url, string clientKey)
+    private sealed class DownloadJob(Guid id, string url, string clientKey, AudioFormatInfo format)
     {
         public object Sync { get; } = new();
         public Guid Id { get; } = id;
         public string Url { get; } = url;
         public string ClientKey { get; } = clientKey;
+        public AudioFormatInfo Format { get; } = format;
         public string Status { get; private set; } = "queued";
         public int Progress { get; private set; }
         public int Total { get; private set; }

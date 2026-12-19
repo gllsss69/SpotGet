@@ -7,21 +7,28 @@ const translations = {
         howToStep2Title: "Paste it into SpotGet",
         howToStep2Text: "Paste the link into the field above and select Get Info.",
         howToStep3Title: "Choose what to download",
-        howToStep3Text: "Download a track as MP3, or download an album or playlist as a ZIP archive.",
+        howToStep3Text: "Download a track as MP3, FLAC, or WAV, or download an album or playlist as a ZIP archive.",
         howToStep4Title: "Enjoy!",
         howToStep4Text: "Enjoy your music. ^^",
         independentTitle: "An independent project",
         independentText: "SpotGet is not affiliated with, endorsed by, or sponsored by Spotify. Spotify and its brand assets belong to their respective owners.",
-        audioSourceText: "Spotify links are used to retrieve metadata. For MP3 downloads, SpotGet searches separately for an audio match; availability and accuracy may vary.",
+        audioSourceText: "Spotify links are used to retrieve metadata. For audio downloads (MP3, FLAC, WAV), SpotGet searches separately for an audio match; availability and accuracy may vary.",
         rightsNote: "Only download content you are authorized to use, and follow the terms that apply in your region.",
         placeholder: "Spotify track, album, or playlist link",
         pasteTitle: "Paste from clipboard",
         paste: "Paste",
         getTrackInfo: "Get Info",
         downloadMp3: "Download MP3",
+        downloadFormatLabel: "Download {format}",
+        chooseFormat: "Choose audio format",
+        formatMp3Desc: "Compact size · V0",
+        formatFlacDesc: "Lossless container",
+        formatWavDesc: "Uncompressed PCM",
+        formatSourceNote: "Transcoded from YouTube audio",
         downloadPreparing: "Preparing your download…",
         downloadTrack: "Download this track",
         downloadCollection: "Download collection as ZIP",
+        downloadCollectionFormat: "Download ZIP ({format})",
         collectionPreparing: "Preparing playlist…",
         collectionProgress: "Downloading {progress} of {total} tracks",
         collectionPacking: "Creating ZIP archive…",
@@ -54,6 +61,7 @@ const translations = {
         errCoverDomain: "Only cover images hosted on Spotify's image CDN can be downloaded.",
         errCoverRedirect: "The cover image could not be retrieved from Spotify's image CDN.",
         errCoverUnsupported: "This cover image format is not supported.",
+        errUnsupportedFormat: "Unsupported audio format. Choose MP3, FLAC, or WAV.",
         errEmptyUrl: "The 'url' field cannot be empty.",
         errNotFound: "Track not found on Spotify."
     },
@@ -65,21 +73,28 @@ const translations = {
         howToStep2Title: "Вставте посилання у SpotGet",
         howToStep2Text: "Вставте його в поле вище та натисніть «Отримати інфо».",
         howToStep3Title: "Виберіть, що завантажити",
-        howToStep3Text: "Завантажте трек у форматі MP3 або альбом чи плейліст ZIP-архівом.",
+        howToStep3Text: "Завантажте трек у форматі MP3, FLAC або WAV, або альбом чи плейліст ZIP-архівом.",
         howToStep4Title: "Насолоджуйтеся!",
         howToStep4Text: "Приємного прослуховування! ^^",
         independentTitle: "Незалежний проєкт",
         independentText: "SpotGet не пов’язаний зі Spotify, не схвалений і не фінансується компанією Spotify. Spotify та її брендові матеріали належать відповідним власникам.",
-        audioSourceText: "Посилання Spotify використовуються для отримання метаданих. Для MP3 SpotGet окремо шукає відповідний аудіозапис; доступність і точність збігу можуть відрізнятися.",
+        audioSourceText: "Посилання Spotify використовуються для отримання метаданих. Для завантаження аудіо (MP3, FLAC, WAV) SpotGet окремо шукає відповідний запис; доступність і точність збігу можуть відрізнятися.",
         rightsNote: "Завантажуйте лише контент, який маєте право використовувати, та дотримуйтеся чинних у вашому регіоні умов.",
         placeholder: "Посилання на трек, альбом або плейліст Spotify",
         pasteTitle: "Вставити з буфера обміну",
         paste: "Вставити",
         getTrackInfo: "Отримати інфо",
         downloadMp3: "Завантажити MP3",
+        downloadFormatLabel: "Завантажити {format}",
+        chooseFormat: "Вибрати формат аудіо",
+        formatMp3Desc: "Компактний розмір · V0",
+        formatFlacDesc: "Контейнер без втрат",
+        formatWavDesc: "Нестиснутий PCM",
+        formatSourceNote: "Конвертується з аудіо YouTube",
         downloadPreparing: "Готуємо завантаження…",
         downloadTrack: "Завантажити цей трек",
         downloadCollection: "Завантажити колекцію ZIP-архівом",
+        downloadCollectionFormat: "Завантажити ZIP ({format})",
         collectionPreparing: "Готуємо плейліст…",
         collectionProgress: "Завантажено {progress} з {total} треків",
         collectionPacking: "Створюємо ZIP-архів…",
@@ -112,6 +127,7 @@ const translations = {
         errCoverDomain: "Можна завантажувати лише обкладинки з CDN зображень Spotify.",
         errCoverRedirect: "Не вдалося отримати обкладинку з CDN зображень Spotify.",
         errCoverUnsupported: "Цей формат обкладинки не підтримується.",
+        errUnsupportedFormat: "Непідтримуваний аудіоформат. Виберіть MP3, FLAC або WAV.",
         errEmptyUrl: "Поле 'url' не може бути порожнім.",
         errNotFound: "Трек не знайдений на Spotify."
     }
@@ -165,7 +181,7 @@ function translateErrorMessage(msg, fallback) {
         t.errConn, t.errGeneric, t.errInvalidUrl, t.errInvalidTrackLink, t.errDl,
         t.errDlGeneric, t.errCollection, t.errCollectionUnavailable, t.errNoTracks,
         t.errTooManyTracks, t.errQueueBusy, t.errSpotify, t.errCover, t.errCoverInvalid,
-        t.errCoverDomain, t.errCoverRedirect, t.errCoverUnsupported, t.errEmptyUrl,
+        t.errCoverDomain, t.errCoverRedirect, t.errCoverUnsupported, t.errUnsupportedFormat, t.errEmptyUrl,
         t.errNotFound
     ];
     if (knownMessages.includes(msg)) return msg;
@@ -197,6 +213,8 @@ function translateErrorMessage(msg, fallback) {
         return t.errCoverRedirect;
     if (message.includes("непідтримуваний формат обкладинки") || message.includes("unsupported cover image format"))
         return t.errCoverUnsupported;
+    if (message.includes("непідтримуваний аудіоформат") || message.includes("unsupported audio format"))
+        return t.errUnsupportedFormat;
 
     if (message.includes("spotify") && (message.includes("помил") || message.includes("не вдалося") || message.includes("не повернув")))
         return t.errSpotify;
