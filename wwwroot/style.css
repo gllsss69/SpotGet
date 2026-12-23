@@ -1137,6 +1137,60 @@ body::after {
     line-height: 1.35;
 }
 
+.quality-picker {
+    margin: 0.25rem 0.2rem 0;
+    padding: 0.55rem 0.35rem 0.25rem;
+    border-top: 1px solid var(--border-subtle);
+}
+
+.quality-picker[hidden] {
+    display: none;
+}
+
+.quality-picker-title {
+    margin: 0 0 0.4rem;
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.quality-options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.25rem;
+}
+
+.quality-option {
+    min-width: 0;
+    padding: 0.42rem 0.2rem;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-secondary);
+    font: 600 0.68rem/1.2 var(--font-family);
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 140ms var(--ease-out), color 140ms var(--ease-out), border-color 140ms var(--ease-out);
+}
+
+.quality-option[aria-checked="true"] {
+    border-color: var(--spotify-green-light);
+    background: rgba(29, 185, 84, 0.12);
+    color: var(--spotify-green-light);
+}
+
+.quality-option:focus-visible {
+    outline: 2px solid var(--spotify-green-light);
+    outline-offset: 2px;
+}
+
+.quality-source-note {
+    margin: 0.35rem 0 0;
+    color: var(--text-muted);
+    font-size: 0.66rem;
+    line-height: 1.35;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .download-split-btn,
     .download-split-toggle,

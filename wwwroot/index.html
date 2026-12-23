@@ -357,7 +357,16 @@
                                 <polyline points="20 6 9 17 4 12" />
                             </svg>
                         </button>
-                        <p class="format-menu-note" data-i18n="formatSourceNote">Transcoded from YouTube audio</p>
+                        <div class="quality-picker" data-quality-picker role="group" aria-label="MP3 quality">
+                            <div class="quality-picker-title" data-i18n="audioQuality">MP3 quality</div>
+                            <div class="quality-options">
+                                <button type="button" class="quality-option" role="menuitemradio" aria-checked="false" data-quality="128">128 kbps</button>
+                                <button type="button" class="quality-option" role="menuitemradio" aria-checked="false" data-quality="192">192 kbps</button>
+                                <button type="button" class="quality-option" role="menuitemradio" aria-checked="true" data-quality="320">320 kbps</button>
+                            </div>
+                            <p class="quality-source-note" data-i18n="qualitySourceNote">The source recording may have lower quality.</p>
+                        </div>
+                        <p class="format-menu-note" data-i18n="formatSourceNote">Audio is sourced separately from YouTube.</p>
                     </div>
                 </div>
                 <a id="collectionSpotifyLink" class="spotify-link collection-open-link" href="#" target="_blank"
@@ -478,7 +487,16 @@
                                     <polyline points="20 6 9 17 4 12" />
                                 </svg>
                             </button>
-                            <p class="format-menu-note" data-i18n="formatSourceNote">Transcoded from YouTube audio</p>
+                            <div class="quality-picker" data-quality-picker role="group" aria-label="MP3 quality">
+                                <div class="quality-picker-title" data-i18n="audioQuality">MP3 quality</div>
+                                <div class="quality-options">
+                                    <button type="button" class="quality-option" role="menuitemradio" aria-checked="false" data-quality="128">128 kbps</button>
+                                    <button type="button" class="quality-option" role="menuitemradio" aria-checked="false" data-quality="192">192 kbps</button>
+                                    <button type="button" class="quality-option" role="menuitemradio" aria-checked="true" data-quality="320">320 kbps</button>
+                                </div>
+                                <p class="quality-source-note" data-i18n="qualitySourceNote">The source recording may have lower quality.</p>
+                            </div>
+                            <p class="format-menu-note" data-i18n="formatSourceNote">Audio is sourced separately from YouTube.</p>
                         </div>
                     </div>
                     <a id="trackLink" class="spotify-link" href="#" target="_blank" rel="noopener">

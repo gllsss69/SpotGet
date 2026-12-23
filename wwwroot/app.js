@@ -61,9 +61,13 @@ const downloadFormatBtn = document.getElementById('downloadFormatBtn');
 const collectionFormatBtn = document.getElementById('collectionFormatBtn');
 const formatDropdowns = Array.from(document.querySelectorAll('[data-format-dropdown]'));
 const supportedFormats = ['mp3', 'flac', 'wav'];
+const supportedQualities = ['128', '192', '320'];
 let selectedFormat = supportedFormats.includes(localStorage.getItem('spotget_format'))
     ? localStorage.getItem('spotget_format')
     : 'mp3';
+let selectedQuality = supportedQualities.includes(localStorage.getItem('spotget_quality'))
+    ? localStorage.getItem('spotget_quality')
+    : '320';
 const formatMenuCloseTimers = new WeakMap();
 const formatMenuOpenFrames = new WeakMap();
 
@@ -83,12 +87,25 @@ function updateFormatUI() {
     document.querySelectorAll('.format-option').forEach(option => {
         option.setAttribute('aria-checked', String(option.dataset.format === selectedFormat));
     });
+    document.querySelectorAll('.quality-picker').forEach(picker => {
+        picker.hidden = selectedFormat !== 'mp3';
+    });
+    document.querySelectorAll('.quality-option').forEach(option => {
+        option.setAttribute('aria-checked', String(option.dataset.quality === selectedQuality));
+    });
 }
 
 function setSelectedFormat(format) {
     if (!supportedFormats.includes(format)) return;
     selectedFormat = format;
     localStorage.setItem('spotget_format', format);
+    updateFormatUI();
+}
+
+function setSelectedQuality(quality) {
+    if (!supportedQualities.includes(quality)) return;
+    selectedQuality = quality;
+    localStorage.setItem('spotget_quality', quality);
     updateFormatUI();
 }
 
@@ -165,7 +182,7 @@ function openFormatMenu(container, focusSelected = false) {
         if (toggle.getAttribute('aria-expanded') !== 'true') return;
         menu.classList.add('is-open');
         if (focusSelected) {
-            const active = menu.querySelector('.format-option[aria-checked="true"]') || menu.querySelector('.format-option');
+            const active = menu.querySelector('.format-option[aria-checked="true"], .quality-option[aria-checked="true"]') || menu.querySelector('.format-option');
             if (active) active.focus();
         }
     };
@@ -196,7 +213,7 @@ formatDropdowns.forEach(container => {
     });
 
     menu.addEventListener('keydown', (e) => {
-        const options = Array.from(menu.querySelectorAll('.format-option'));
+        const options = Array.from(menu.querySelectorAll('.format-option, .quality-option')).filter(option => !option.closest('[hidden]'));
         const currentIndex = options.indexOf(document.activeElement);
         if (e.key === 'Escape') {
             e.preventDefault();
@@ -221,6 +238,16 @@ formatDropdowns.forEach(container => {
     menu.querySelectorAll('.format-option').forEach(option => {
         option.addEventListener('click', () => {
             setSelectedFormat(option.dataset.format);
+            if (option.dataset.format === 'mp3') {
+                menu.querySelector('.quality-option[aria-checked="true"]')?.focus();
+            } else {
+                closeFormatMenu(container, true);
+            }
+        });
+    });
+    menu.querySelectorAll('.quality-option').forEach(option => {
+        option.addEventListener('click', () => {
+            setSelectedQuality(option.dataset.quality);
             closeFormatMenu(container, true);
         });
     });
@@ -495,7 +522,7 @@ downloadCollectionBtn.addEventListener('click', async () => {
         const startResponse = await fetch('/api/download-collection', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-            body: JSON.stringify({ url, format }),
+            body: JSON.stringify({ url, format, quality: selectedQuality }),
         });
         if (!startResponse.ok) {
             const data = await startResponse.json().catch(() => ({}));
@@ -601,7 +628,7 @@ downloadBtn.addEventListener('click', async () => {
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url, format }),
+            body: JSON.stringify({ url, format, quality: selectedQuality }),
         });
 
         if (!response.ok) {
@@ -992,7 +1019,7 @@ async function downloadCollectionTrack(track, button) {
         const response = await fetch('/api/download', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: track.spotifyUrl, format }),
+            body: JSON.stringify({ url: track.spotifyUrl, format, quality: selectedQuality }),
         });
 
         if (!response.ok) {

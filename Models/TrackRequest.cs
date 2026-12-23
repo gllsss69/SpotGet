@@ -7,6 +7,35 @@ public class TrackRequest
 {
     public string Url { get; set; } = string.Empty;
     public string? Format { get; set; }
+    public string? Quality { get; set; }
+}
+
+/// <summary>Supported MP3 output bitrates.</summary>
+public sealed record AudioQualityInfo(string Kbps)
+{
+    public static readonly AudioQualityInfo K128 = new("128");
+    public static readonly AudioQualityInfo K192 = new("192");
+    public static readonly AudioQualityInfo K320 = new("320");
+
+    public static bool TryParse(string? rawQuality, out AudioQualityInfo quality)
+    {
+        switch (rawQuality?.Trim())
+        {
+            case null or "":
+            case "320":
+                quality = K320;
+                return true;
+            case "128":
+                quality = K128;
+                return true;
+            case "192":
+                quality = K192;
+                return true;
+            default:
+                quality = K320;
+                return false;
+        }
+    }
 }
 
 /// <summary>

@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.15-noble AS build
 WORKDIR /src
 
 # Копіюємо файл проєкту і відновлюємо залежності
@@ -10,13 +10,13 @@ COPY . .
 RUN dotnet publish "SpotGet.csproj" -c Release -o /app/publish
 
 # Створюємо фінальний образ
-FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble
 WORKDIR /app
 
 ARG TARGETARCH
-ARG DENO_VERSION=
+ARG DENO_VERSION=v2.9.10
 ARG DENO_SHA256=
-ARG YTDLP_VERSION=
+ARG YTDLP_VERSION=2026.12.22.232701
 ARG YTDLP_SHA256=
 
 # Встановлюємо FFmpeg, Python3, curl, ca-certificates, unzip

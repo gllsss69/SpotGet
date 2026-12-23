@@ -20,8 +20,10 @@ public sealed record CollectionDownloadArtifact(string Path, string FileName, in
 /// <summary>Processes long collection downloads outside the HTTP request lifetime.</summary>
 public sealed class CollectionDownloadJobService : BackgroundService
 {
-    private const int MaxTracksPerJob = 50;
-    private const long MinimumFreeDiskBytes = 512L * 1024 * 1024;
+    private const int MaxTracksPerJob = 1000;
+    // Keep a meaningful reserve on the small production disk for the OS, Docker and logs.
+    private const long MinimumFreeDiskBytes = 4L * 1024 * 1024 * 1024;
+    private const long MaxCollectionAudioBytes = 1536L * 1024 * 1024;
     private static readonly TimeSpan MaxJobDuration = TimeSpan.FromMinutes(30);
     private readonly Channel<DownloadJob> _queue = Channel.CreateBounded<DownloadJob>(5);
     private readonly ConcurrentDictionary<Guid, DownloadJob> _jobs = new();
@@ -36,9 +38,10 @@ public sealed class CollectionDownloadJobService : BackgroundService
         _logger = logger;
     }
 
-    public Guid Enqueue(string url, string clientKey, AudioFormatInfo? format = null)
+    public Guid Enqueue(string url, string clientKey, AudioFormatInfo? format = null, AudioQualityInfo? quality = null)
     {
         var outputFormat = format ?? AudioFormatInfo.Mp3;
+        var outputQuality = quality ?? AudioQualityInfo.K320;
         PruneExpiredJobs();
         lock (_clientQuotaLock)
         {
@@ -48,7 +51,7 @@ public sealed class CollectionDownloadJobService : BackgroundService
             _activeJobsByClient[clientKey] = activeJobs + 1;
         }
 
-        var job = new DownloadJob(Guid.NewGuid(), url, clientKey, outputFormat);
+        var job = new DownloadJob(Guid.NewGuid(), url, clientKey, outputFormat, outputQuality);
         _jobs[job.Id] = job;
         if (!_queue.Writer.TryWrite(job))
         {
@@ -165,6 +168,7 @@ public sealed class CollectionDownloadJobService : BackgroundService
         var zipPath = Path.Combine(tempDirectory, "collection.zip");
         var skippedTracks = new List<string>();
         var completed = 0;
+        long stagedAudioBytes = 0;
         using var collectionSlots = new SemaphoreSlim(2, 2);
 
         var results = await Task.WhenAll(collection.Tracks.Select(async (track, index) =>
@@ -191,8 +195,18 @@ public sealed class CollectionDownloadJobService : BackgroundService
                             track.CoverUrl = collection.CoverUrl;
                         }
                     }
-                    return await downloader.DownloadAndTagTrackAsync(track, job.Format, cancellationToken);
+                    return await downloader.DownloadAndTagTrackAsync(track, job.Format, cancellationToken, job.Quality);
                 }, jobToken);
+                var trackBytes = new FileInfo(trackPath).Length;
+                var stagedBytes = Interlocked.Add(ref stagedAudioBytes, trackBytes);
+                if (stagedBytes > MaxCollectionAudioBytes)
+                {
+                    Interlocked.Add(ref stagedAudioBytes, -trackBytes);
+                    var oversizedTrackDirectory = Path.GetDirectoryName(trackPath);
+                    if (oversizedTrackDirectory is not null && Path.GetFileName(oversizedTrackDirectory).StartsWith("spotget_", StringComparison.Ordinal))
+                        DeleteDirectory(oversizedTrackDirectory, job.Id);
+                    throw new InsufficientDiskSpaceException("Колекція завелика для тимчасового сховища сервера. Спробуйте менший плейліст.");
+                }
                 var retainedPath = Path.Combine(tempDirectory, $"track_{index:D4}.{job.Format.Extension}");
                 File.Move(trackPath, retainedPath, overwrite: true);
                 try
@@ -303,13 +317,14 @@ public sealed class CollectionDownloadJobService : BackgroundService
         return string.IsNullOrWhiteSpace(safe) ? "Spotify collection" : safe[..Math.Min(safe.Length, 100)];
     }
 
-    private sealed class DownloadJob(Guid id, string url, string clientKey, AudioFormatInfo format)
+    private sealed class DownloadJob(Guid id, string url, string clientKey, AudioFormatInfo format, AudioQualityInfo quality)
     {
         public object Sync { get; } = new();
         public Guid Id { get; } = id;
         public string Url { get; } = url;
         public string ClientKey { get; } = clientKey;
         public AudioFormatInfo Format { get; } = format;
+        public AudioQualityInfo Quality { get; } = quality;
         public string Status { get; private set; } = "queued";
         public int Progress { get; private set; }
         public int Total { get; private set; }
